@@ -19,9 +19,39 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.shortcuts import get_object_or_404
+from rest_framework.pagination import PageNumberPagination
 import math
 import uuid
 import boto3
+
+
+class CustomPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+    def get_paginated_response_custom(self, data, data_key="data", total_key="total_records", extra_data=None):
+        pagination_data = {
+            "current_page": self.page.number,
+            "page_size": self.page.paginator.per_page,
+            total_key: self.page.paginator.count,
+            "total_pages": self.page.paginator.num_pages,
+            "has_next": self.page.has_next(),
+            "has_previous": self.page.has_previous(),
+            "next_page": self.page.next_page_number() if self.page.has_next() else None,
+            "previous_page": self.page.previous_page_number() if self.page.has_previous() else None
+        }
+        
+        response_data = {
+            "success": True,
+            "pagination": pagination_data
+        }
+        
+        if extra_data:
+            response_data.update(extra_data)
+            
+        response_data[data_key] = data
+        return Response(response_data, status=status.HTTP_200_OK)
 
 
 def format_company_address(company):
@@ -510,20 +540,9 @@ def list_users(request):
     Only accessible by Admin or HR users.
     Supports pagination with page and page_size query parameters.
     """
-    # Get pagination parameters from query string
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    # Validate pagination parameters
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:  # Limit page size to prevent abuse
-        page_size = 10
-    
     # Get users based on user's role and company
     if request.user.roleFk.role_name.lower() == 'admin':
         # Admin can see all users
-        total_users = Staff.objects.count()
         users = Staff.objects.select_related('roleFk').all()
     else:
         # HR can only see users from their own company
@@ -535,19 +554,14 @@ def list_users(request):
             users = Staff.objects.filter(
                 staff_profiles__departmentFK__companyFK=hr_company
             ).select_related('roleFk').distinct()
-            total_users = users.count()
         except Profile.DoesNotExist:
             return Response({
                 "success": False,
                 "error": "HR profile not found. Please create a profile first."
             }, status=status.HTTP_404_NOT_FOUND)
     
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    
-    # Get paginated users with role information
-    paginated_users = users[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_users = paginator.paginate_queryset(users, request)
     
     # Create a simplified data structure with only required fields
     users_data = []
@@ -561,26 +575,12 @@ def list_users(request):
         }
         users_data.append(user_data)
     
-    # Calculate pagination metadata
-    total_pages = (total_users + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": "Users retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_users": total_users,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "users": users_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=users_data,
+        data_key="users",
+        total_key="total_users",
+        extra_data={"message": "Users retrieved successfully"}
+    )
 
     
 @api_view(['GET'])
@@ -591,16 +591,6 @@ def list_users_by_company(request, company_id):
     Only accessible by Admin or HR users.
     Supports pagination with page and page_size query parameters.
     """
-    # Get pagination parameters from query string
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    # Validate pagination parameters
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:  # Limit page size to prevent abuse
-        page_size = 10
-    
     try:
         # Verify company exists
         company = Company.objects.get(id=company_id)
@@ -640,15 +630,8 @@ def list_users_by_company(request, company_id):
         )
     ).distinct()
     
-    # Get total count for pagination info
-    total_users = company_users.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    
-    # Get paginated users with role information
-    users = company_users[start_index:end_index]
+    paginator = CustomPagination()
+    users = paginator.paginate_queryset(company_users, request)
     
     # Create detailed data structure for each user
     users_data = []
@@ -716,30 +699,18 @@ def list_users_by_company(request, company_id):
         }
         users_data.append(user_data)
     
-    # Calculate pagination metadata
-    total_pages = (total_users + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": f"Users from company '{company.company_name}' retrieved successfully",
-        "company_info": {
-            "company_id": company.id,
-            "company_name": company.company_name
-        },
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_users": total_users,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "users": users_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=users_data,
+        data_key="users",
+        total_key="total_users",
+        extra_data={
+            "message": f"Users from company '{company.company_name}' retrieved successfully",
+            "company_info": {
+                "company_id": company.id,
+                "company_name": company.company_name
+            }
+        }
+    )
 
 
 @api_view(['GET'])
@@ -750,16 +721,6 @@ def list_users_by_department(request, department_id):
     Only accessible by Admin or HR users.
     Supports pagination with page and page_size query parameters.
     """
-    # Get pagination parameters from query string
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    # Validate pagination parameters
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:  # Limit page size to prevent abuse
-        page_size = 10
-    
     try:
         # Verify department exists
         department = Department.objects.get(id=department_id)
@@ -792,15 +753,8 @@ def list_users_by_department(request, department_id):
         staff_profiles__departmentFK=department
     ).select_related('roleFk').distinct()
     
-    # Get total count for pagination info
-    total_users = department_users.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    
-    # Get paginated users with role information
-    users = department_users[start_index:end_index]
+    paginator = CustomPagination()
+    users = paginator.paginate_queryset(department_users, request)
     
     # Create a simplified data structure with only required fields
     users_data = []
@@ -814,33 +768,21 @@ def list_users_by_department(request, department_id):
         }
         users_data.append(user_data)
     
-    # Calculate pagination metadata
-    total_pages = (total_users + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": f"Users from department '{department.department_name}' from company '{department.companyFK.company_name}' retrieved successfully",
-        "department_info": {
-            "department_id": department.id,
-            "department_name": department.department_name,
-            "department_location": department.department_location,
-            "company_id": department.companyFK.id,
-            "company_name": department.companyFK.company_name
-        },
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_users": total_users,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "users": users_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=users_data,
+        data_key="users",
+        total_key="total_users",
+        extra_data={
+            "message": f"Users from department '{department.department_name}' from company '{department.companyFK.company_name}' retrieved successfully",
+            "department_info": {
+                "department_id": department.id,
+                "department_name": department.department_name,
+                "department_location": department.department_location,
+                "company_id": department.companyFK.id,
+                "company_name": department.companyFK.company_name
+            }
+        }
+    )
 
 
 @api_view(['GET'])
@@ -851,16 +793,6 @@ def list_admin_users(request):
     Only accessible by Admin users.
     Supports pagination with page and page_size query parameters.
     """
-    # Get pagination parameters from query string
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    # Validate pagination parameters
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:  # Limit page size to prevent abuse
-        page_size = 10
-    
     # Get admin role
     try:
         admin_role = Role.objects.get(role_name='admin')
@@ -872,14 +804,9 @@ def list_admin_users(request):
     
     # Get all users with admin role
     admin_users = Staff.objects.filter(roleFk=admin_role).select_related('roleFk')
-    total_users = admin_users.count()
     
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    
-    # Get paginated users
-    paginated_users = admin_users[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_users = paginator.paginate_queryset(admin_users, request)
     
     # Create response data
     users_data = []
@@ -893,26 +820,12 @@ def list_admin_users(request):
         }
         users_data.append(user_data)
     
-    # Calculate pagination info
-    total_pages = (total_users + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": f"Admin users retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_users": total_users,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "admin_users": users_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=users_data,
+        data_key="admin_users",
+        total_key="total_users",
+        extra_data={"message": "Admin users retrieved successfully"}
+    )
 
 
 
@@ -1888,24 +1801,11 @@ def list_companies(request):
     Only accessible by Admin users.
     Supports pagination with page and page_size query parameters.
     """
-    # Get pagination parameters from query string
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    # Validate pagination parameters
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:  # Limit page size to prevent abuse
-        page_size = 10
-    
     # Get all companies
     companies = Company.objects.all().order_by('id')
-    total_companies = companies.count()
     
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_companies = companies[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_companies = paginator.paginate_queryset(companies, request)
     
     # Create company data with statistics
     companies_data = []
@@ -1935,26 +1835,12 @@ def list_companies(request):
         }
         companies_data.append(company_data)
     
-    # Calculate pagination metadata
-    total_pages = (total_companies + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": "Companies retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_companies": total_companies,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "companies": companies_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=companies_data,
+        data_key="companies",
+        total_key="total_companies",
+        extra_data={"message": "Companies retrieved successfully"}
+    )
 
 
 @api_view(['POST'])
@@ -2430,15 +2316,6 @@ def list_shifts(request):
     List all shifts for the company with pagination.
     Only accessible by Admin or HR users.
     """
-    # Get pagination parameters
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
-    
     # Get shifts based on user's role and company
     if request.user.roleFk.role_name.lower() == 'admin':
         # Admin can see all shifts
@@ -2457,34 +2334,17 @@ def list_shifts(request):
                 "error": "HR profile not found. Please create a profile first."
             }, status=status.HTTP_404_NOT_FOUND)
     
-    total_shifts = shifts.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_shifts = shifts[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_shifts = paginator.paginate_queryset(shifts, request)
     
     serializer = ShiftSerializer(paginated_shifts, many=True)
     
-    total_pages = (total_shifts + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": "Shifts retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_shifts": total_shifts,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "shifts": serializer.data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=serializer.data,
+        data_key="shifts",
+        total_key="total_shifts",
+        extra_data={"message": "Shifts retrieved successfully"}
+    )
 
 
 @api_view(['GET'])
@@ -2494,14 +2354,6 @@ def list_shifts_by_company(request, company_id):
     List shifts for a specific company with pagination.
     Only accessible by Admin or HR users.
     """
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
-    
     try:
         company = Company.objects.get(id=company_id)
     except Company.DoesNotExist:
@@ -2529,38 +2381,24 @@ def list_shifts_by_company(request, company_id):
     
     # Get shifts for the specific company
     shifts = Shift.objects.filter(companyFK=company, is_deleted=False).select_related('companyFK').all()
-    total_shifts = shifts.count()
     
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_shifts = shifts[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_shifts = paginator.paginate_queryset(shifts, request)
     
     serializer = ShiftSerializer(paginated_shifts, many=True)
     
-    total_pages = (total_shifts + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": f"Shifts for company '{company.company_name}' retrieved successfully",
-        "company_info": {
-            "company_id": company.id,
-            "company_name": company.company_name
-        },
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_shifts": total_shifts,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "shifts": serializer.data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=serializer.data,
+        data_key="shifts",
+        total_key="total_shifts",
+        extra_data={
+            "message": f"Shifts for company '{company.company_name}' retrieved successfully",
+            "company_info": {
+                "company_id": company.id,
+                "company_name": company.company_name
+            }
+        }
+    )
 
 
 @api_view(['POST'])
@@ -2919,26 +2757,14 @@ def get_clock_history(request):
     """
     staff = request.user
     
-    # Get pagination parameters
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
-    
     # Get all clock records for the user
     clock_records = ClockLog.objects.filter(
         staffFk=staff
     ).select_related('staff_shiftFk__locationFK', 'staff_shiftFk').order_by('-clock_in_time')
     
-    total_records = clock_records.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_records = clock_records[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_records = paginator.paginate_queryset(clock_records, request)
+    total_records = paginator.page.paginator.count
     
     # Format the records
     history_records = []
@@ -2984,34 +2810,22 @@ def get_clock_history(request):
         
         history_records.append(history_record)
     
-    # Calculate pagination metadata
-    total_pages = (total_records + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": "Clock history retrieved successfully",
-        "staff_id": staff.id,
-        "staff_name": staff.username,
-        "summary": {
-            "total_records": total_records,
-            "total_overtime_hours": round(total_overtime_hours, 2),
-            "total_overtime_hours_formatted": f"{int(total_overtime_hours)}h {int((total_overtime_hours % 1) * 60)}m",
-            "overtime_count": overtime_count
-        },
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_records": total_records,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "clock_history": history_records
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=history_records,
+        data_key="clock_history",
+        total_key="total_records",
+        extra_data={
+            "message": "Clock history retrieved successfully",
+            "staff_id": staff.id,
+            "staff_name": staff.username,
+            "summary": {
+                "total_records": total_records,
+                "total_overtime_hours": round(total_overtime_hours, 2),
+                "total_overtime_hours_formatted": f"{int(total_overtime_hours)}h {int((total_overtime_hours % 1) * 60)}m",
+                "overtime_count": overtime_count
+            }
+        }
+    )
 
 
 @api_view(['GET'])
@@ -3056,26 +2870,14 @@ def get_staff_clock_history(request, staff_id):
                 "error": "HR profile not found. Please create a profile first."
             }, status=status.HTTP_404_NOT_FOUND)
     
-    # Get pagination parameters
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
-    
     # Get all clock records for the specific staff
     clock_records = ClockLog.objects.filter(
         staffFk=staff
     ).select_related('staff_shiftFk__locationFK', 'staff_shiftFk').order_by('-clock_in_time')
     
-    total_records = clock_records.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_records = clock_records[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_records = paginator.paginate_queryset(clock_records, request)
+    total_records = paginator.page.paginator.count
     
     # Format the records
     history_records = []
@@ -3121,36 +2923,24 @@ def get_staff_clock_history(request, staff_id):
         
         history_records.append(history_record)
     
-    # Calculate pagination metadata
-    total_pages = (total_records + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": f"Clock history for {staff.username} retrieved successfully",
-        "staff_info": {
-            "staff_id": staff.id,
-            "username": staff.username
-        },
-        "summary": {
-            "total_records": total_records,
-            "total_overtime_hours": round(total_overtime_hours, 2),
-            "total_overtime_hours_formatted": f"{int(total_overtime_hours)}h {int((total_overtime_hours % 1) * 60)}m",
-            "overtime_count": overtime_count
-        },
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_records": total_records,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "clock_history": history_records
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=history_records,
+        data_key="clock_history",
+        total_key="total_records",
+        extra_data={
+            "message": f"Clock history for {staff.username} retrieved successfully",
+            "staff_info": {
+                "staff_id": staff.id,
+                "username": staff.username
+            },
+            "summary": {
+                "total_records": total_records,
+                "total_overtime_hours": round(total_overtime_hours, 2),
+                "total_overtime_hours_formatted": f"{int(total_overtime_hours)}h {int((total_overtime_hours % 1) * 60)}m",
+                "overtime_count": overtime_count
+            }
+        }
+    )
 
 
 @api_view(['GET'])
@@ -3160,14 +2950,7 @@ def list_staff_shifts(request):
     List all staff shift assignments with pagination.
     Only accessible by Admin or HR users.
     """
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
     include_deleted = request.GET.get('include_deleted', 'false').lower() == 'true'
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
     
     # Get staff shifts based on user's role and company
     if request.user.roleFk.role_name.lower() == 'admin':
@@ -3197,12 +2980,8 @@ def list_staff_shifts(request):
     if not include_deleted:
         staff_shifts = staff_shifts.filter(is_deleted=False)
     
-    total_assignments = staff_shifts.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_shifts = staff_shifts[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_shifts = paginator.paginate_queryset(staff_shifts, request)
     
     # Format the data
     shifts_data = []
@@ -3220,25 +2999,12 @@ def list_staff_shifts(request):
         }
         shifts_data.append(shift_data)
     
-    total_pages = (total_assignments + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
-    return Response({
-        "success": True,
-        "message": "Staff shifts retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_assignments": total_assignments,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "staff_shifts": shifts_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=shifts_data,
+        data_key="staff_shifts",
+        total_key="total_assignments",
+        extra_data={"message": "Staff shifts retrieved successfully"}
+    )
 
 
 @api_view(['POST'])
@@ -3408,15 +3174,6 @@ def get_clock_logs_by_month_year(request):
             "error": "Month and year must be valid integers"
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Get pagination parameters
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
-    
     # Build the base queryset
     clock_logs = ClockLog.objects.all()
     
@@ -3487,12 +3244,9 @@ def get_clock_logs_by_month_year(request):
         'staffFk', 'staff_shiftFk__locationFK', 'staff_shiftFk'
     ).order_by('-clock_in_time')
     
-    total_logs = clock_logs.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_logs = clock_logs[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_logs = paginator.paginate_queryset(clock_logs, request)
+    total_logs = paginator.page.paginator.count
     
     # Format the logs
     logs_data = []
@@ -3593,11 +3347,6 @@ def get_clock_logs_by_month_year(request):
         
         logs_data.append(log_data)
     
-    # Calculate pagination metadata
-    total_pages = (total_logs + page_size - 1) // page_size
-    has_next = page < total_pages
-    has_previous = page > 1
-    
     # Prepare summary statistics
     summary_stats = {
         "total_logs": total_logs,
@@ -3622,22 +3371,15 @@ def get_clock_logs_by_month_year(request):
         except Staff.DoesNotExist:
             summary_stats["staff_filter"] = None
     
-    return Response({
-        "success": True,
-        "message": f"Clock logs for {month}/{year} retrieved successfully",
-        "summary": summary_stats,
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_logs": total_logs,
-            "total_pages": total_pages,
-            "has_next": has_next,
-            "has_previous": has_previous,
-            "next_page": page + 1 if has_next else None,
-            "previous_page": page - 1 if has_previous else None
-        },
-        "clock_logs": logs_data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=logs_data,
+        data_key="clock_logs",
+        total_key="total_logs",
+        extra_data={
+            "message": f"Clock logs for {month}/{year} retrieved successfully",
+            "summary": summary_stats
+        }
+    )
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -4556,14 +4298,7 @@ def list_overtime_records(request):
     List all overtime records with pagination.
     Only accessible by Admin or HR users.
     """
-    page = int(request.GET.get('page', 1))
-    page_size = int(request.GET.get('page_size', 10))
     include_deleted = request.GET.get('include_deleted', 'false').lower() == 'true'
-    
-    if page < 1:
-        page = 1
-    if page_size < 1 or page_size > 100:
-        page_size = 10
     
     # Get overtime records based on user's role and company
     if request.user.roleFk.role_name.lower() == 'admin':
@@ -4593,31 +4328,18 @@ def list_overtime_records(request):
     if not include_deleted:
         overtime_records = overtime_records.filter(is_deleted=False)
     
-    total_records = overtime_records.count()
-    
-    # Calculate pagination
-    start_index = (page - 1) * page_size
-    end_index = start_index + page_size
-    paginated_records = overtime_records[start_index:end_index]
+    paginator = CustomPagination()
+    paginated_records = paginator.paginate_queryset(overtime_records, request)
     
     # Serialize the data
     serializer = OvertimeSerializer(paginated_records, many=True)
     
-    return Response({
-        "success": True,
-        "message": "Overtime records retrieved successfully",
-        "pagination": {
-            "current_page": page,
-            "page_size": page_size,
-            "total_records": total_records,
-            "total_pages": (total_records + page_size - 1) // page_size,
-            "has_next": end_index < total_records,
-            "has_previous": page > 1,
-            "next_page": page + 1 if end_index < total_records else None,
-            "previous_page": page - 1 if page > 1 else None
-        },
-        "overtime_records": serializer.data
-    }, status=status.HTTP_200_OK)
+    return paginator.get_paginated_response_custom(
+        data=serializer.data,
+        data_key="overtime_records",
+        total_key="total_records",
+        extra_data={"message": "Overtime records retrieved successfully"}
+    )
 
 
 @api_view(['GET'])
