@@ -10,7 +10,6 @@ import type {
   GetLocationResponse,
   LocationApiError
 } from '../types/location';
-import type { ListStaffShiftsResponse } from '../types/shift'; // Import for staff shifts
 
 const getFriendlyLocationErrorMessage = (error: string | string[]): string => {
   if (Array.isArray(error)) {
@@ -240,41 +239,8 @@ export const locationService = {
   // Delete location and all associated staff shift assignments
   async deleteLocationWithAssignments(locationId: number): Promise<{ success: boolean; error?: never } | { success?: never; error: string }> {
     try {
-      // First, get all staff shift assignments for this location
-      const staffShiftsResponse = await apiService.get<ListStaffShiftsResponse>('/list-staff-shifts/');
-      
-      if (staffShiftsResponse.error) {
-        console.warn('Could not fetch staff shifts, proceeding with location deletion only');
-      }
-
-      // Filter staff shifts for this location
-      const locationStaffShifts = staffShiftsResponse.data?.staff_shifts?.filter(
-        (shift: any) => shift.locationFK === locationId
-      ) || [];
-
-      // Delete all staff shift assignments for this location
-      if (locationStaffShifts.length > 0) {
-        const deletePromises = locationStaffShifts.map((shift: any) =>
-          apiService.post(`/delete-staff-shift/${shift.id}/`, {})
-        );
-        
-        try {
-          await Promise.all(deletePromises);
-          console.log(`Deleted ${locationStaffShifts.length} staff shift assignments for location ${locationId}`);
-        } catch (shiftDeleteError) {
-          console.warn('Some staff shift assignments could not be deleted:', shiftDeleteError);
-          // Continue with location deletion even if some shift deletions fail
-        }
-      }
-
-      // Now delete the location itself
-      const result = await this.deleteLocation(locationId);
-      
-      if (result.success) {
-        console.log(`Successfully deleted location ${locationId} and ${locationStaffShifts.length} associated staff shift assignments`);
-      }
-      
-      return result;
+      // The backend now handles cascade soft-deletion of associated StaffShift records
+      return await this.deleteLocation(locationId);
     } catch (error) {
       console.error('Delete location with assignments error:', error);
       return { error: 'Failed to delete location and associated assignments. Please try again.' };

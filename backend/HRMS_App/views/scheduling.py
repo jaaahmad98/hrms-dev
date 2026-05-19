@@ -45,10 +45,19 @@ def delete_location(request, location_id):
     except Location.DoesNotExist:
         return Response({"error": "Location not found"}, status=status.HTTP_404_NOT_FOUND)
     
-    # Soft delete - mark as deleted instead of removing from database
-    location.is_deleted = True
-    location.save()
-    return Response({"message": "Location deleted"}, status=status.HTTP_200_OK)
+    with transaction.atomic():
+        cleared = StaffShift.objects.filter(
+            locationFK=location, is_deleted=False
+        ).update(is_deleted=True)
+        
+        location.is_deleted = True
+        location.save(update_fields=["is_deleted"])
+        
+    msg = "Location deleted successfully"
+    if cleared:
+        msg += f" ({cleared} staff assignment(s) ended)."
+
+    return Response({"message": msg}, status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])
