@@ -13,7 +13,7 @@ from .permission import *
 from rest_framework_simplejwt.exceptions import TokenError
 from .authentication import CustomRefreshToken
 from django.http import JsonResponse
-from django.db.models import Sum, Q
+from django.db.models import Sum, Q, Prefetch
 from django.db import transaction
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -631,7 +631,14 @@ def list_users_by_company(request, company_id):
     # Users are connected to companies through Profile -> Department -> Company
     company_users = Staff.objects.filter(
         staff_profiles__departmentFK__companyFK=company
-    ).select_related('roleFk').distinct()
+    ).select_related('roleFk').prefetch_related(
+        'staff_profiles__departmentFK',
+        Prefetch(
+            'staff_shifts',
+            queryset=StaffShift.objects.filter(is_deleted=False).select_related('locationFK', 'shiftFK'),
+            to_attr='active_shifts'
+        )
+    ).distinct()
     
     # Get total count for pagination info
     total_users = company_users.count()
@@ -656,8 +663,10 @@ def list_users_by_company(request, company_id):
         }
 
         # Get department information and profile position
-        try:
-            profile = Profile.objects.get(staffFK=user)
+        profiles = user.staff_profiles.all()
+        profile = profiles[0] if profiles else None
+        
+        if profile:
             department_data = {
                 "id": profile.departmentFK.id,
                 "name": profile.departmentFK.department_name,
@@ -666,12 +675,13 @@ def list_users_by_company(request, company_id):
             profile_data = {
                 "position": profile.position
             }
-        except Profile.DoesNotExist:
+        else:
             department_data = None
             profile_data = None
 
-        # Get staff location assignments from StaffShift (simplified)
-        staff_shifts_for_locations = StaffShift.objects.filter(staffFK=user, is_deleted=False)
+        # Get staff location and shift assignments from prefetched active_shifts
+        active_shifts = user.active_shifts
+        
         location_assignments = [
             {
                 "id": assignment.id,
@@ -680,11 +690,10 @@ def list_users_by_company(request, company_id):
                 "shift_name": assignment.shiftFK.shift_name,
                 "start_date": assignment.start_date,
                 "end_date": assignment.end_date
-            } for assignment in staff_shifts_for_locations
+            } 
+            for assignment in active_shifts
         ]
 
-        # Get staff shift assignments (simplified)
-        staff_shifts = StaffShift.objects.filter(staffFK=user, is_deleted=False)
         shift_assignments = [
             {
                 "id": assignment.id,
@@ -695,7 +704,7 @@ def list_users_by_company(request, company_id):
                 "end_hour": assignment.shiftFK.end_hour,
                 "start_date": assignment.start_date,
                 "end_date": assignment.end_date
-            } for assignment in staff_shifts
+            } for assignment in active_shifts
         ]
 
         user_data = {
@@ -3884,39 +3893,31 @@ def hr_company_dashboard(request):
         roleFk__role_name__iexact='employee'
     ).distinct().count()
     
-    # Get today's attendance statistics (SQLite compatible)
-    today_clocked_in_staff = ClockLog.objects.filter(
+    # Get today's attendance statistics with optimized queries
+    today_clock_logs = ClockLog.objects.filter(
         staffFk__staff_profiles__departmentFK__companyFK=company,
         clock_in_time__date=today,
-        clock_out_time__isnull=True
-    ).values_list('staffFk__id', flat=True).distinct()
+        staffFk__roleFk__role_name__iexact='employee'
+    ).select_related(
+        'staffFk', 'staffFk__roleFk'
+    ).prefetch_related(
+        'staffFk__staff_profiles__departmentFK'
+    ).order_by('-clock_in_time')
     
-    today_clocked_out_staff = ClockLog.objects.filter(
-        staffFk__staff_profiles__departmentFK__companyFK=company,
-        clock_in_time__date=today,
-        clock_out_time__isnull=False
-    ).values_list('staffFk__id', flat=True).distinct()
-    
-    today_clocked_in = len(today_clocked_in_staff)
-    today_clocked_out = len(today_clocked_out_staff)
-    
-    today_absent = total_staff - today_clocked_in - today_clocked_out
-    
-    # Get detailed staff information for today's attendance
-    # Staff who clocked in but haven't clocked out yet (Employee role only)
     clocked_in_staff_details = []
-    for staff_id in today_clocked_in_staff:
-        try:
-            staff = Staff.objects.get(id=staff_id)
-            # Only include staff with Employee role
-            if staff.roleFk and staff.roleFk.role_name.lower() == 'employee':
-                profile = Profile.objects.get(staffFK=staff)
-                clock_log = ClockLog.objects.filter(
-                    staffFk=staff,
-                    clock_in_time__date=today,
-                    clock_out_time__isnull=True
-                ).first()
-                
+    clocked_out_staff_details = []
+    seen_clocked_in = set()
+    seen_clocked_out = set()
+    
+    for clock_log in today_clock_logs:
+        staff = clock_log.staffFk
+        profiles = staff.staff_profiles.all()
+        profile = profiles[0] if profiles else None
+        if not profile: continue
+        
+        if clock_log.clock_out_time is None:
+            if staff.id not in seen_clocked_in:
+                seen_clocked_in.add(staff.id)
                 clocked_in_staff_details.append({
                     "staff_id": staff.id,
                     "username": staff.username,
@@ -3926,26 +3927,12 @@ def hr_company_dashboard(request):
                     "department": profile.departmentFK.department_name,
                     "department_id": profile.departmentFK.id,
                     "position": profile.position or "N/A",
-                    "clock_in_time": clock_log.clock_in_time if clock_log else None,
+                    "clock_in_time": clock_log.clock_in_time,
                     "status": "clocked_in"
                 })
-        except (Staff.DoesNotExist, Profile.DoesNotExist):
-            continue
-    
-    # Staff who clocked in and out today (Employee role only)
-    clocked_out_staff_details = []
-    for staff_id in today_clocked_out_staff:
-        try:
-            staff = Staff.objects.get(id=staff_id)
-            # Only include staff with Employee role
-            if staff.roleFk and staff.roleFk.role_name.lower() == 'employee':
-                profile = Profile.objects.get(staffFK=staff)
-                clock_log = ClockLog.objects.filter(
-                    staffFk=staff,
-                    clock_in_time__date=today,
-                    clock_out_time__isnull=False
-                ).first()
-                
+        else:
+            if staff.id not in seen_clocked_out and staff.id not in seen_clocked_in:
+                seen_clocked_out.add(staff.id)
                 clocked_out_staff_details.append({
                     "staff_id": staff.id,
                     "username": staff.username,
@@ -3955,45 +3942,41 @@ def hr_company_dashboard(request):
                     "department": profile.departmentFK.department_name,
                     "department_id": profile.departmentFK.id,
                     "position": profile.position or "N/A",
-                    "clock_in_time": clock_log.clock_in_time if clock_log else None,
-                    "clock_out_time": clock_log.clock_out_time if clock_log else None,
-                    "total_hours": str(clock_log.clock_out_time - clock_log.clock_in_time) if clock_log and clock_log.clock_out_time else None,
+                    "clock_in_time": clock_log.clock_in_time,
+                    "clock_out_time": clock_log.clock_out_time,
+                    "total_hours": str(clock_log.clock_out_time - clock_log.clock_in_time),
                     "status": "clocked_out"
                 })
-        except (Staff.DoesNotExist, Profile.DoesNotExist):
-            continue
+
+    today_clocked_in = len(clocked_in_staff_details)
+    today_clocked_out = len(clocked_out_staff_details)
+    today_clocked_staff_ids = seen_clocked_in.union(seen_clocked_out)
     
-    # Staff who haven't clocked in today (absent) - Employee role only
     all_company_staff = Staff.objects.filter(
-        staff_profiles__departmentFK__companyFK=company
-    ).distinct()
+        staff_profiles__departmentFK__companyFK=company,
+        roleFk__role_name__iexact='employee'
+    ).select_related('roleFk').prefetch_related('staff_profiles__departmentFK').distinct()
     
+    today_absent = 0
     absent_staff_details = []
     for staff in all_company_staff:
-        # Only include staff with Employee role
-        if staff.roleFk and staff.roleFk.role_name.lower() == 'employee':
-            # Check if staff has clocked in today
-            has_clocked_in = ClockLog.objects.filter(
-                staffFk=staff,
-                clock_in_time__date=today
-            ).exists()
+        if staff.id not in today_clocked_staff_ids:
+            profiles = staff.staff_profiles.all()
+            profile = profiles[0] if profiles else None
+            if not profile: continue
             
-            if not has_clocked_in:
-                try:
-                    profile = Profile.objects.get(staffFK=staff)
-                    absent_staff_details.append({
-                        "staff_id": staff.id,
-                        "username": staff.username,
-                        "full_name": profile.full_name or staff.username,
-                        "phone_number": profile.phone_number or "N/A",
-                        "email": profile.email or "N/A",
-                        "department": profile.departmentFK.department_name,
-                        "department_id": profile.departmentFK.id,
-                        "position": profile.position or "N/A",
-                        "status": "absent"
-                    })
-                except Profile.DoesNotExist:
-                    continue
+            absent_staff_details.append({
+                "staff_id": staff.id,
+                "username": staff.username,
+                "full_name": profile.full_name or staff.username,
+                "phone_number": profile.phone_number or "N/A",
+                "email": profile.email or "N/A",
+                "department": profile.departmentFK.department_name,
+                "department_id": profile.departmentFK.id,
+                "position": profile.position or "N/A",
+                "status": "absent"
+            })
+            today_absent += 1
     
     # Get this month's attendance overview
     month_start = today.replace(day=1)
@@ -4023,49 +4006,52 @@ def hr_company_dashboard(request):
         end_date__gte=today,
         is_deleted=False,
         shiftFK__is_active=True
-    ).select_related('staffFK', 'locationFK', 'shiftFK')
+    ).select_related('staffFK', 'locationFK', 'shiftFK').prefetch_related('staffFK__staff_profiles__departmentFK')
+    
+    active_staff_ids = [shift.staffFK_id for shift in today_active_shifts]
+    
+    active_clocks = ClockLog.objects.filter(
+        staffFk_id__in=active_staff_ids,
+        clock_in_time__date=today,
+        clock_out_time__isnull=True
+    )
+    active_clock_map = {cl.staffFk_id: cl for cl in active_clocks}
     
     # Get late arrivals today (considering grace period)
     late_arrivals = []
     for shift in today_active_shifts:
-        try:
-            clock_log = ClockLog.objects.get(
-                staffFk=shift.staffFK,
-                clock_in_time__date=today,
-                clock_out_time__isnull=True
-            )
+        clock_log = active_clock_map.get(shift.staffFK_id)
+        if clock_log:
             shift_start = timezone.make_aware(datetime.combine(today, shift.shiftFK.start_hour))
             grace_period_minutes = shift.shiftFK.grace_period_minutes
             late_threshold = shift_start + timedelta(minutes=grace_period_minutes)
             
             if clock_log.clock_in_time > late_threshold:
                 late_duration = clock_log.clock_in_time - late_threshold
+                profiles = shift.staffFK.staff_profiles.all()
+                dept_name = profiles[0].departmentFK.department_name if profiles else "Unknown"
+                
                 late_arrivals.append({
                     "staff_id": shift.staffFK.id,
                     "staff_name": shift.staffFK.username,
-                    "department": shift.staffFK.staff_profiles.first().departmentFK.department_name if shift.staffFK.staff_profiles.exists() else "Unknown",
+                    "department": dept_name,
                     "shift_start": shift.shiftFK.start_hour,
                     "clock_in_time": clock_log.clock_in_time,
                     "grace_period_minutes": grace_period_minutes,
                     "late_by_minutes": int(late_duration.total_seconds() / 60)
                 })
-        except ClockLog.DoesNotExist:
-            # Staff hasn't clocked in yet
-            pass
     
     # Get recent clock activities (last 24 hours)
     recent_activities = ClockLog.objects.filter(
         staffFk__staff_profiles__departmentFK__companyFK=company,
         clock_in_time__gte=current_time - timedelta(days=1)
-    ).select_related('staffFk', 'staff_shiftFk__locationFK').order_by('-clock_in_time')[:20]
+    ).select_related('staffFk', 'staff_shiftFk__locationFK').prefetch_related('staffFk__staff_profiles__departmentFK').order_by('-clock_in_time')[:20]
     
     # Format recent activities
     activities = []
     for activity in recent_activities:
-        try:
-            dept_name = activity.staffFk.staff_profiles.first().departmentFK.department_name
-        except:
-            dept_name = "Unknown"
+        profiles = activity.staffFk.staff_profiles.all()
+        dept_name = profiles[0].departmentFK.department_name if profiles else "Unknown"
             
         location_name = activity.staff_shiftFk.locationFK.location_name if activity.staff_shiftFk else "Unknown Location"
         activity_data = {
@@ -4088,14 +4074,12 @@ def hr_company_dashboard(request):
         start_date__lte=today + timedelta(days=7),
         is_deleted=False,
         shiftFK__is_active=True
-    ).select_related('staffFK', 'locationFK', 'shiftFK').order_by('start_date', 'shiftFK__start_hour')
+    ).select_related('staffFK', 'locationFK', 'shiftFK').prefetch_related('staffFK__staff_profiles__departmentFK').order_by('start_date', 'shiftFK__start_hour')
     
     upcoming_shifts_data = []
     for shift in upcoming_shifts:
-        try:
-            dept_name = shift.staffFK.staff_profiles.first().departmentFK.department_name
-        except:
-            dept_name = "Unknown"
+        profiles = shift.staffFK.staff_profiles.all()
+        dept_name = profiles[0].departmentFK.department_name if profiles else "Unknown"
             
         shift_data = {
             "id": shift.id,
@@ -6835,5 +6819,3 @@ def get_staff_leave_entitlements(request, staff_id):
         'year': year,
         'entitlements': entitlements
     }, status=status.HTTP_200_OK)
-
-
