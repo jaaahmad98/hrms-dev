@@ -237,6 +237,23 @@ def get_company_info(company):
     }
 
 
+def get_hr_company(user):
+    """
+    Helper function to retrieve the company associated with an HR user's profile.
+    Returns a tuple of (company, error_response).
+    If successful, error_response is None.
+    If the profile doesn't exist, company is None and error_response contains the 404 Response.
+    """
+    try:
+        hr_profile = Profile.objects.get(staffFK=user)
+        return hr_profile.departmentFK.companyFK, None
+    except Profile.DoesNotExist:
+        return None, Response({
+            "success": False,
+            "error": "HR profile not found. Please create a profile first."
+        }, status=status.HTTP_404_NOT_FOUND)
+
+
 SIGNED_FORM_MAX_BYTES = 5 * 1024 * 1024  # 5 MB
 SIGNED_FORM_ALLOWED_MIME = {
     "application/pdf",
@@ -446,11 +463,11 @@ def reset_device_info(request, staff_id):
     
     # Check if HR user can access this staff (same company)
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            # Get HR user's company
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
+        try:
             # Get staff's company
             staff_profile = Profile.objects.get(staffFK=staff)
             staff_company = staff_profile.departmentFK.companyFK
@@ -546,19 +563,14 @@ def list_users(request):
         users = Staff.objects.select_related('roleFk').all()
     else:
         # HR can only see users from their own company
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Get users from HR's company through their profiles
-            users = Staff.objects.filter(
-                staff_profiles__departmentFK__companyFK=hr_company
-            ).select_related('roleFk').distinct()
-        except Profile.DoesNotExist:
-            return Response({
-                "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+        # Get users from HR's company through their profiles
+        users = Staff.objects.filter(
+            staff_profiles__departmentFK__companyFK=hr_company
+        ).select_related('roleFk').distinct()
     
     paginator = CustomPagination()
     paginated_users = paginator.paginate_queryset(users, request)
@@ -602,20 +614,15 @@ def list_users_by_company(request, company_id):
     
     # Check if HR user can access this company
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != company:
-                return Response({
-                    "success": False,
-                    "error": "You can only access users from your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != company:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access users from your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Get users from the specific company through their profiles
     # Users are connected to companies through Profile -> Department -> Company
@@ -732,20 +739,15 @@ def list_users_by_department(request, department_id):
     
     # Check if HR user can access this department's company
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != department.companyFK:
-                return Response({
-                    "success": False,
-                    "error": "You can only access users from departments in your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != department.companyFK:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access users from departments in your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Get users from the specific department through their profiles
     # Users are connected to departments through Profile -> Department
@@ -1003,22 +1005,15 @@ def get_profile_details(request, profile_id):
     
     # Additional check for HR users - they can only access profiles from their own company
     if role and role.role_name.lower() == 'hr' and profile.staffFK != request.user:
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            profile_company = profile.departmentFK.companyFK
-            
-            if hr_company != profile_company:
-                return Response({
-                    "success": False,
-                    "error": "You can only access profiles from your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != profile.departmentFK.companyFK:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access profiles from your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
 
     # Use the comprehensive serializer to get all profile data
     serializer = ProfileDetailSerializer(profile)
@@ -1055,22 +1050,15 @@ def get_profile_by_staff(request, staff_id):
     
     # Additional check for HR users - they can only access profiles from their own company
     if role and role.role_name.lower() == 'hr' and profile.staffFK != request.user:
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            profile_company = profile.departmentFK.companyFK
-            
-            if hr_company != profile_company:
-                return Response({
-                    "success": False,
-                    "error": "You can only access profiles from your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != profile.departmentFK.companyFK:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access profiles from your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
 
     # Use the comprehensive serializer to get all profile data
     serializer = ProfileDetailSerializer(profile)
@@ -1593,20 +1581,15 @@ def get_location_details(request, location_id):
     
     # HR users can only access locations in their company
     elif user_role and user_role.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != location.companyFK:
-                return Response({
-                    "success": False,
-                    "error": "You can only access locations in your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != location.companyFK:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access locations in your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Regular staff can only access locations they are assigned to
     else:
@@ -1676,19 +1659,15 @@ def list_locations_by_company(request, company_id):
         
         # Check if user is HR in the same company
         if request.user.roleFk and request.user.roleFk.role_name.lower() == "hr":
-            try:
-                hr_profile = Profile.objects.get(staffFK=request.user)
-                hr_company = hr_profile.departmentFK.companyFK
-                if hr_company != company:
-                    return Response({
-                        'success': False,
-                        'error': 'You can only view locations in your own company'
-                    }, status=status.HTTP_403_FORBIDDEN)
-            except Profile.DoesNotExist:
+            hr_company, error_resp = get_hr_company(request.user)
+            if error_resp:
+                return error_resp
+                
+            if hr_company != company:
                 return Response({
                     'success': False,
-                    'error': 'HR profile not found. Please create a profile first.'
-                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                    'error': 'You can only view locations in your own company'
+                }, status=status.HTTP_403_FORBIDDEN)
         
         serializer = LocationSerializer(locations, many=True)
         
@@ -1894,20 +1873,15 @@ def get_company_details(request, company_id):
 
     # Check if HR user can access this company
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != company:
-                return Response({
-                    "success": False,
-                    "error": "You can only access details for your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
-                            return Response({
-                    "success": False,
-                    "error": "HR profile not found. Please create a profile first."
-                }, status=status.HTTP_404_NOT_FOUND)
+        if hr_company != company:
+            return Response({
+                "success": False,
+                "error": "You can only access details for your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
 
     # Get related departments for this company
     departments = Department.objects.filter(companyFK=company)
@@ -2031,20 +2005,15 @@ def get_department_details(request, department_id):
 
     # Check if HR user can access this department's company
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != department.companyFK:
-                return Response({
-                    "success": False,
-                    "error": "You can only access departments in your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != department.companyFK:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access departments in your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
 
     # Get total staff count for this department
     total_staff_in_department = Profile.objects.filter(departmentFK=department).count()
@@ -2322,17 +2291,12 @@ def list_shifts(request):
         shifts = Shift.objects.filter(is_deleted=False).select_related('companyFK').all()
     else:
         # HR can only see shifts from their own company
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Get shifts from HR's company
-            shifts = Shift.objects.filter(companyFK=hr_company, is_deleted=False).select_related('companyFK').all()
-        except Profile.DoesNotExist:
-            return Response({
-                "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+        # Get shifts from HR's company
+        shifts = Shift.objects.filter(companyFK=hr_company, is_deleted=False).select_related('companyFK').all()
     
     paginator = CustomPagination()
     paginated_shifts = paginator.paginate_queryset(shifts, request)
@@ -2364,20 +2328,15 @@ def list_shifts_by_company(request, company_id):
     
     # Check if HR user can access this company
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company != company:
-                return Response({
-                    "success": False,
-                    "error": "You can only access shifts from your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company != company:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access shifts from your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Get shifts for the specific company
     shifts = Shift.objects.filter(companyFK=company, is_deleted=False).select_related('companyFK').all()
@@ -2672,14 +2631,13 @@ def get_clock_status(request, staff_id):
     
     # Additional check for HR users - they can only access staff from their own company
     if role and role.role_name.lower() == 'hr' and staff != request.user:
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
+            
         try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
-            
             staff_profile = Profile.objects.get(staffFK=staff)
-            staff_company = staff_profile.departmentFK.companyFK
-            
-            if hr_company != staff_company:
+            if hr_company != staff_profile.departmentFK.companyFK:
                 return Response({
                     "success": False,
                     "error": "You can only access staff from your own company."
@@ -2845,29 +2803,21 @@ def get_staff_clock_history(request, staff_id):
     
     # Check if HR user can access this staff's clock history
     if request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Get staff's company through their profile
-            try:
-                staff_profile = Profile.objects.get(staffFK=staff)
-                staff_company = staff_profile.departmentFK.companyFK
-                
-                if hr_company != staff_company:
-                    return Response({
-                        "success": False,
-                        "error": "You can only access clock history for staff in your own company"
-                    }, status=status.HTTP_403_FORBIDDEN)
-            except Profile.DoesNotExist:
+        try:
+            staff_profile = Profile.objects.get(staffFK=staff)
+            if hr_company != staff_profile.departmentFK.companyFK:
                 return Response({
                     "success": False,
-                    "error": "Staff profile not found"
-                }, status=status.HTTP_404_NOT_FOUND)
+                    "error": "You can only access clock history for staff in your own company"
+                }, status=status.HTTP_403_FORBIDDEN)
         except Profile.DoesNotExist:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
+                "error": "Staff profile not found"
             }, status=status.HTTP_404_NOT_FOUND)
     
     # Get all clock records for the specific staff
@@ -2960,21 +2910,16 @@ def list_staff_shifts(request):
         ).all()
     else:
         # HR can only see staff shifts from their own company
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Get staff shifts from HR's company through staff profiles
-            staff_shifts = StaffShift.objects.filter(
-                staffFK__staff_profiles__departmentFK__companyFK=hr_company
-            ).select_related(
-                'staffFK', 'locationFK', 'shiftFK'
-            ).distinct()
-        except Profile.DoesNotExist:
-            return Response({
-                "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+        # Get staff shifts from HR's company through staff profiles
+        staff_shifts = StaffShift.objects.filter(
+            staffFK__staff_profiles__departmentFK__companyFK=hr_company
+        ).select_related(
+            'staffFK', 'locationFK', 'shiftFK'
+        ).distinct()
     
     # Filter out deleted shifts unless explicitly requested
     if not include_deleted:
@@ -3220,19 +3165,14 @@ def get_clock_logs_by_month_year(request):
     
     # HR can only see logs from their company
     elif user_role and user_role.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Filter by company through staff profiles
-            clock_logs = clock_logs.filter(
-                staffFk__staff_profiles__departmentFK__companyFK=hr_company
-            ).distinct()
-        except Profile.DoesNotExist:
-            return Response({
-                "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+        # Filter by company through staff profiles
+        clock_logs = clock_logs.filter(
+            staffFk__staff_profiles__departmentFK__companyFK=hr_company
+        ).distinct()
     
     # Regular staff can only see their own logs
     else:
@@ -3603,14 +3543,10 @@ def hr_company_dashboard(request):
     current_time = timezone.now()
     
     # Get HR user's company
-    try:
-        hr_profile = Profile.objects.get(staffFK=user)
-        company = hr_profile.departmentFK.companyFK
-    except Profile.DoesNotExist:
-        return Response({
-            "success": False,
-            "error": "HR profile not found. Please create a profile first."
-        }, status=status.HTTP_404_NOT_FOUND)
+    hr_company, error_resp = get_hr_company(user)
+    if error_resp:
+        return error_resp
+    company = hr_company
     
     # Get company basic info
     company_info = get_company_info(company)
@@ -3977,14 +3913,10 @@ def hr_company_attendance_trends(request):
     today = timezone.now().date()
     
     # Get HR user's company
-    try:
-        hr_profile = Profile.objects.get(staffFK=user)
-        company = hr_profile.departmentFK.companyFK
-    except Profile.DoesNotExist:
-        return Response({
-            "success": False,
-            "error": "HR profile not found. Please create a profile first."
-        }, status=status.HTTP_404_NOT_FOUND)
+    hr_company, error_resp = get_hr_company(user)
+    if error_resp:
+        return error_resp
+    company = hr_company
     
     # Get company basic info
     company_info = get_company_info(company)
@@ -4308,21 +4240,16 @@ def list_overtime_records(request):
         ).all()
     else:
         # HR can only see overtime records from their own company
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            # Get overtime records from HR's company through clock logs
-            overtime_records = Overtime.objects.filter(
-                clock_logFK__staffFk__staff_profiles__departmentFK__companyFK=hr_company
-            ).select_related(
-                'clock_logFK__staffFk', 'clock_logFK__staff_shiftFk__shiftFK'
-            ).distinct()
-        except Profile.DoesNotExist:
-            return Response({
-                "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+        # Get overtime records from HR's company through clock logs
+        overtime_records = Overtime.objects.filter(
+            clock_logFK__staffFk__staff_profiles__departmentFK__companyFK=hr_company
+        ).select_related(
+            'clock_logFK__staffFk', 'clock_logFK__staff_shiftFk__shiftFK'
+        ).distinct()
     
     # Filter out deleted records unless explicitly requested
     if not include_deleted:
@@ -4367,14 +4294,13 @@ def get_staff_overtime_records(request, staff_id):
     
     # Additional check for HR users - they can only access staff from their own company
     if role and role.role_name.lower() == 'hr' and staff != request.user:
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
+            
         try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
-            
             staff_profile = Profile.objects.get(staffFK=staff)
-            staff_company = staff_profile.departmentFK.companyFK
-            
-            if hr_company != staff_company:
+            if hr_company != staff_profile.departmentFK.companyFK:
                 return Response({
                     "success": False,
                     "error": "You can only view overtime records for staff in your company."
@@ -5049,18 +4975,14 @@ def create_position(request):
     
     # Check if HR user can access this company
     if request.user.roleFk and request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company.id != companyFK:
-                return Response({
-                    'error': 'You can only create positions for your own company'
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company.id != companyFK:
             return Response({
-                'error': 'HR profile not found. Please create a profile first.'
-            }, status=status.HTTP_404_NOT_FOUND)
+                'error': 'You can only create positions for your own company'
+            }, status=status.HTTP_403_FORBIDDEN)
 
     # Get description field (optional)
     description = request.data.get('description', '').strip() if request.data.get('description') else None
@@ -5139,18 +5061,14 @@ def update_position(request, position_id):
     
     # Check if HR user can access this position's company
     if request.user.roleFk and request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if position.companyFK and hr_company.id != position.companyFK.id:
-                return Response({
-                    'error': 'You can only update positions from your own company'
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if position.companyFK and hr_company.id != position.companyFK.id:
             return Response({
-                'error': 'HR profile not found. Please create a profile first.'
-            }, status=status.HTTP_404_NOT_FOUND)
+                'error': 'You can only update positions from your own company'
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Update position_name if provided
     if 'position_name' in request.data:
@@ -5257,20 +5175,15 @@ def list_positions_by_company(request, company_id):
     
     # Check if HR user can access this company
     if request.user.roleFk and request.user.roleFk.role_name.lower() == 'hr':
-        try:
-            hr_profile = Profile.objects.get(staffFK=request.user)
-            hr_company = hr_profile.departmentFK.companyFK
+        hr_company, error_resp = get_hr_company(request.user)
+        if error_resp:
+            return error_resp
             
-            if hr_company.id != company_id:
-                return Response({
-                    "success": False,
-                    "error": "You can only access positions from your own company"
-                }, status=status.HTTP_403_FORBIDDEN)
-        except Profile.DoesNotExist:
+        if hr_company.id != company_id:
             return Response({
                 "success": False,
-                "error": "HR profile not found. Please create a profile first."
-            }, status=status.HTTP_404_NOT_FOUND)
+                "error": "You can only access positions from your own company"
+            }, status=status.HTTP_403_FORBIDDEN)
     
     # Get positions for this specific company
     positions = Position.objects.filter(companyFK=company)
