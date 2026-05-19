@@ -1,0 +1,117 @@
+/* [ORIGINAL - DO NOT DELETE YET]
+Global styles for HRMS application
+*/
+/* [MODIFIED] -> Updated via product rename request for branding */
+/* Global styles for MyWorkForce application */
+#root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom scrollbar for better UX */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Dark mode scrollbar */
+.dark ::-webkit-scrollbar-track {
+  background: #1e293b;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #475569;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+/* Optimized transitions for better performance */
+* {
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+/* Faster transitions for interactive elements */
+button, input, select, textarea {
+  transition: color 0.1s ease, background-color 0.1s ease, border-color 0.1s ease;
+}
+
+/* Optimize pointer interactions - only for buttons, not skeleton elements */
+button:active:not([data-slot="skeleton"]) {
+  transform: scale(0.98);
+}
+
+/* Ensure skeleton elements don't have any transform effects */
+[data-slot="skeleton"],
+[data-slot="skeleton"] *,
+.animate-pulse {
+  transform: none !important;
+  transition: none !important;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite !important;
+}
+
+/* Override any zoom or scale animations for skeleton elements */
+[data-slot="skeleton"]:hover,
+[data-slot="skeleton"]:active,
+[data-slot="skeleton"]:focus {
+  transform: none !important;
+  scale: 1 !important;
+}
+
+/* Reduce transition duration for better INP */
+.hover\:bg-gray-50:hover {
+  transition: background-color 0.1s ease;
+}
+
+/* Focus styles for accessibility */
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Loading animation */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+/* Fade in animation for better UX */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}

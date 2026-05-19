@@ -1,0 +1,205 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    # API Endpoints
+    # -------------------------------
+    path('refresh-token/', views.refresh_token_view),
+
+    # -------------------------------
+    # User Management
+    # -------------------------------
+    path('create-user/', views.register_user),
+    path('update-user/<int:staff_id>/', views.update_user),
+    path('delete-user/<int:staff_id>/', views.delete_user),
+    path('reset-device-info/<int:staff_id>/', views.reset_device_info),
+    path('update-own-password/', views.update_own_password),
+    path('list-users/', views.list_users),
+    path('list-users/department/<int:department_id>/', views.list_users_by_department),
+    path('list-admin-users/', views.list_admin_users),
+    path('get-users-by-company/<int:company_id>/', views.list_users_by_company),
+    path('login/', views.login_view),
+
+    # -------------------------------
+    # Profile Management
+    # -------------------------------
+    path('create-profile/', views.create_profile),
+    path('get-profile/<int:profile_id>/', views.get_profile_details),
+    path('get-profile-by-staff/<int:staff_id>/', views.get_profile_by_staff),
+    path('update-profile/<int:profile_id>/', views.update_profile),
+    path('delete-profile/<int:profile_id>/', views.delete_profile),
+
+    # -------------------------------
+    # Company Management
+    # -------------------------------
+    path('create-company/', views.create_company),
+    path('list-companies/', views.list_companies),
+    path('get-company/<int:company_id>/', views.get_company_details),
+    path('update-company/<int:company_id>/', views.update_company),
+    path('delete-company/<int:company_id>/', views.delete_company),
+
+    # -------------------------------
+    # Department Management
+    # -------------------------------
+    path('create-department/', views.create_department),
+    path('get-department/<int:department_id>/', views.get_department_details),
+    path('update-department/<int:department_id>/', views.update_department),
+    path('delete-department/<int:department_id>/', views.delete_department),
+    path('list-departments/company/<int:company_id>/', views.list_departments_by_company),
+    path('list-all-departments/', views.list_all_departments),
+
+    # -------------------------------
+    # Spouse Info Management
+    # -------------------------------
+    path('create-spouse/', views.create_spouse),
+    path('update-spouse/<int:spouse_id>/', views.update_spouse),
+    path('delete-spouse/<int:spouse_id>/', views.delete_spouse),
+
+    # -------------------------------
+    # Emergency Contact Management 
+    # -------------------------------
+    path('create-emergency-contact/', views.create_emergency_contact),
+    path('update-emergency-contact/<int:contact_id>/', views.update_emergency_contact),
+    path('delete-emergency-contact/<int:contact_id>/', views.delete_emergency_contact),
+
+    # -------------------------------
+    # Child Info Management
+    # -------------------------------
+    path('create-child/', views.create_child),
+    path('update-child/<int:child_id>/', views.update_child),
+    path('delete-child/<int:child_id>/', views.delete_child),
+
+    # -------------------------------
+    # Education Info Management
+    # -------------------------------
+    path('create-education/', views.create_education),
+    path('update-education/<int:education_id>/', views.update_education),
+    path('delete-education/<int:education_id>/', views.delete_education),
+
+    # -------------------------------
+    # Work Experience Management
+    # -------------------------------
+    path('create-work-experience/', views.create_work_experience),  
+    path('update-work-experience/<int:experience_id>/', views.update_work_experience),
+    path('delete-work-experience/<int:experience_id>/', views.delete_work_experience),
+
+    # -------------------------------
+    # Cocurricular Activity Management
+    # -------------------------------
+    path('create-cocurricular/', views.create_cocurricular),
+    path('update-cocurricular/<int:activity_id>/', views.update_cocurricular),
+    path('delete-cocurricular/<int:activity_id>/', views.delete_cocurricular),
+
+    # -------------------------------
+    # Location Management
+    # -------------------------------
+    path('create-location/', views.create_location),
+    path('get-location/<int:location_id>/', views.get_location_details),
+    path('update-location/<int:location_id>/', views.update_location),
+    path('delete-location/<int:location_id>/', views.delete_location),
+    path('list-locations/', views.list_locations),
+    path('list-locations/company/<int:company_id>/', views.list_locations_by_company),
+
+
+    # -------------------------------
+    # Shift Management
+    # -------------------------------
+    path('create-shift/', views.create_shift),
+    path('update-shift/<int:shift_id>/', views.update_shift),
+    path('delete-shift/<int:shift_id>/', views.delete_shift),
+    path('list-shifts/', views.list_shifts),
+    path('list-shifts/company/<int:company_id>/', views.list_shifts_by_company),
+    path('assign-staff-shift/', views.assign_staff_shift),
+    path('list-staff-shifts/', views.list_staff_shifts),
+    path('update-staff-shift/<int:assignment_id>/', views.update_staff_shift),
+    path('delete-staff-shift/<int:assignment_id>/', views.delete_staff_shift),
+
+    # -------------------------------
+    # Clock Management
+    # -------------------------------
+    path('clock-in/', views.clock_in),
+    path('clock-out/', views.clock_out),
+    path('clock-status/<int:staff_id>/', views.get_clock_status),
+    path('clock-history/', views.get_clock_history),
+    path('clock-logs-by-month-year/', views.get_clock_logs_by_month_year),
+    path('staff-clock-history/<int:staff_id>/', views.get_staff_clock_history),
+    
+    # -------------------------------
+    # Staff Dashboard
+    # -------------------------------
+    path('staff-dashboard/', views.staff_dashboard),
+    
+    # -------------------------------
+    # HR Company Dashboard
+    # -------------------------------
+    path('hr-company-dashboard/', views.hr_company_dashboard),
+    path('hr-company-attendance-trends/', views.hr_company_attendance_trends),
+    
+    # -------------------------------
+    # Admin Dashboard
+    # -------------------------------
+    path('admin-dashboard/', views.admin_dashboard),
+    
+    # -------------------------------
+    # Overtime Management
+    # -------------------------------
+    path('list-overtime-records/', views.list_overtime_records),
+    path('get-staff-overtime-records/<int:staff_id>/', views.get_staff_overtime_records),
+    path('update-overtime-record/<int:overtime_id>/', views.update_overtime_record),
+    path('delete-overtime-record/<int:overtime_id>/', views.delete_overtime_record),
+
+    ### Leave Module ###
+
+    # Admin Leave Dashboard
+    path('admin-leave-dashboard/<int:staff_id>/', views.admin_leave_dashboard, name='admin-leave-dashboard'),
+    path('on-leave-today/<int:staff_id>/', views.on_leave_today, name='on-leave-today'),
+
+    # Admin Manage Leave Request
+    path('manage-leave-request/', views.manage_leave_request, name='manage-leave-request'),
+    path('leave-request-counters/', views.leave_request_counters, name='leave-request-counters'),
+    path('today-leave-requests/', views.today_leave_requests, name='today-leave-requests'),
+    path('manage-leave-request/<int:request_id>/update-status/', views.update_leave_status, name='update-leave-status'),
+    path('manage-leave-request/<int:request_id>/view-form/', views.view_leave_requestform, name='view-leave-requestform'),
+    path('manage-leave-request/<int:request_id>/delete-form/', views.delete_leave_request, name='delete-leave-request-alias'),
+
+    # POSITION MANAGEMENT
+    path('create-position/', views.create_position, name='create-position'),
+    path('update-position/<int:position_id>/', views.update_position, name='update-position'),
+    path('position-list/', views.position_list, name='position-list'),
+    path('list-positions/company/<int:company_id>/', views.list_positions_by_company, name='list-positions-by-company'),
+    path('assign-position/<int:staff_id>/', views.assign_position, name='assign-position'),
+    path('position-leave-entitlements/<int:position_id>/', views.position_leave_entitlements, name='position-leave-entitlements'),
+    path('update-position-entitlement/<int:position_id>/<int:leave_type_id>/', views.update_position_entitlement, name='update-position-entitlement'),
+
+    # Scanned Form Management
+    path('leave-requests/<int:request_id>/signed-form/', views.upload_signed_form, name='upload-signed-form'),
+    path('leave-requests/<int:request_id>/signature-audit/', views.leave_signature_audit_log, name='leave-signature-audit'),
+    path('upload-scanned-form/', views.upload_scanned_form, name='upload_scanned_form'),
+    path('get-scanned-form/<int:request_id>/', views.get_scanned_form, name='get-scanned-form'),
+    path('delete_scanned_form/<int:request_id>/', views.delete_scanned_form, name='delete-scanned-form'),
+
+    # Leave History
+    path('admin-leave-history/<int:staff_id>/', views.admin_leave_history, name='admin-leave-history'),
+    path('staff-leave-history/<int:staff_id>/', views.staff_leave_history, name='staff-leave-history'),
+
+    # Staff Leave Dashboard & Applications
+    path('staff-leave-dashboard/<int:staff_id>/', views.staff_leave_dashboard, name='staff-leave-dashboard'),
+    path('apply-leave-request/<int:staff_id>/', views.apply_leave_request, name='apply-leave-request'),
+    path('leave-application/<int:request_id>/update/', views.update_leave_request, name='update-leave-request'),
+    path('leave-application/<int:request_id>/delete/', views.delete_own_pending_leave_request, name='delete-own-leave-request'),
+    path('leave-application/<int:request_id>/mark-printed/', views.mark_leave_printed, name='leave-mark-printed'),
+
+
+    # Leave Balance Management
+    path('leave-type-list/', views.leave_type_list, name='leave-type-list'),
+    path('rollover-leave-balances/', views.rollover_leave_balances, name='rollover-leave-balances'),
+    path('get-leave-balance/<int:staff_id>/', views.get_leave_balance, name='get-leave-balance'),
+    path('staff/<int:staff_id>/leave-balance/', views.get_staff_leave_balance, name='get_staff_leave_balance'),
+
+    # Carry Forward Management
+    path('set-carry-forward/<int:staff_id>/', views.set_carry_forward, name='set-carry-forward'),
+    
+    # Staff Leave Entitlement Management
+    path('staff/<int:staff_id>/leave-entitlements/', views.get_staff_leave_entitlements, name='get_staff_leave_entitlements'),
+    path('staff/<int:staff_id>/leave-entitlements/update/', views.update_staff_leave_entitlements, name='update_staff_leave_entitlements'),
+]

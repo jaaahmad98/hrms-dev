@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vite + React + TS</title>
+    <script>
+      // Prevent flash of unstyled content (FOUC) in dark mode
+      (function() {
+        try {
+          const storageKey = 'hrms-ui-theme';
+          const theme = localStorage.getItem(storageKey) || 'system';
+          const root = document.documentElement;
+          
+          // Remove any existing theme classes first
+          root.classList.remove('light', 'dark');
+          
+          if (theme === 'dark') {
+            root.classList.add('dark');
+            root.style.colorScheme = 'dark';
+          } else if (theme === 'light') {
+            root.classList.add('light');
+            root.style.colorScheme = 'light';
+          } else if (theme === 'system') {
+            const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            root.classList.add(systemTheme);
+            root.style.colorScheme = systemTheme;
+          }
+          
+          // Set a flag to indicate theme has been initialized
+          root.setAttribute('data-theme-initialized', 'true');
+        } catch (error) {
+          // Fallback to system theme if localStorage fails
+          const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          document.documentElement.classList.add(systemTheme);
+          document.documentElement.style.colorScheme = systemTheme;
+        }
+      })();
+      
+      // Pre-load critical resources to prevent lazy loading
+      (function() {
+        // Pre-load critical CSS and JS
+        const preloadLink = document.createElement('link');
+        preloadLink.rel = 'preload';
+        preloadLink.href = '/src/main.tsx';
+        preloadLink.as = 'script';
+        document.head.appendChild(preloadLink);
+        
+        // Pre-load critical assets
+        const criticalAssets = [
+          '/src/index.css',
+          '/src/App.css'
+        ];
+        
+        criticalAssets.forEach(asset => {
+          const link = document.createElement('link');
+          link.rel = 'preload';
+          link.href = asset;
+          link.as = 'style';
+          document.head.appendChild(link);
+        });
+        
+        // Set a flag to indicate preloading is complete
+        document.documentElement.setAttribute('data-preload-complete', 'true');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
