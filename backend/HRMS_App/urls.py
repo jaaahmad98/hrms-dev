@@ -19,6 +19,7 @@ urlpatterns = [
     path('list-users/', user.list_users),
     path('list-users/department/<int:department_id>/', user.list_users_by_department),
     path('list-admin-users/', user.list_admin_users),
+    path('list-staff-roles/', user.list_staff_roles),
     path('get-users-by-company/<int:company_id>/', user.list_users_by_company),
     path('login/', auth.login_view),
 

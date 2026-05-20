@@ -206,17 +206,17 @@ export const AppMenubar: React.FC<AppMenubarProps> = ({
                 <span className="hidden sm:inline">{`${SYSTEM_NAME} ${getRoleLabel()}`}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuContent align="start" className="min-w-64">
               {menuItems.map((item) => (
                 <DropdownMenuItem
                   key={item.title}
                   onClick={() => handleNavigate(item.page)}
-                  className={currentPage === item.page ? 'bg-accent' : ''}
+                  className={`flex-nowrap ${currentPage === item.page ? 'bg-accent' : ''}`}
                 >
-                  <item.icon className="w-4 h-4 mr-2" />
-                  <span>{item.title}</span>
+                  <item.icon className="w-4 h-4 mr-2 shrink-0" />
+                  <span className="whitespace-nowrap">{item.title}</span>
                   {currentPage === item.page && (
-                    <span className="ml-auto text-xs text-muted-foreground">Active</span>
+                    <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">Active</span>
                   )}
                 </DropdownMenuItem>
               ))}
@@ -287,10 +287,10 @@ export const AppMenubar: React.FC<AppMenubarProps> = ({
                 key={item.title}
                 onSelect={() => handleCommandNavigate(item.page)}
               >
-                <item.icon className="mr-2 h-4 w-4" />
-                <span>{item.title}</span>
+                <item.icon className="mr-2 h-4 w-4 shrink-0" />
+                <span className="whitespace-nowrap">{item.title}</span>
                 {currentPage === item.page && (
-                  <span className="ml-auto text-xs text-muted-foreground">Active</span>
+                  <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">Active</span>
                 )}
               </CommandItem>
             ))}

@@ -20,7 +20,20 @@ import {
 } from '../ui/select';
 import { createHRUserService } from '../../services/hrUserService';
 import { departmentService } from '../../services/department';
+import { userService } from '../../services/user';
 import type { Department } from '../../types/department';
+import type { StaffRole } from '../../services/user';
+
+const formatRoleLabel = (roleName: string) => {
+  switch (roleName.toLowerCase()) {
+    case 'hr':
+      return 'HR';
+    case 'employee':
+      return 'Employee';
+    default:
+      return roleName;
+  }
+};
 
 interface HRCreateStaffModalProps {
   isOpen: boolean;
@@ -61,6 +74,7 @@ const HRCreateStaffModal: React.FC<HRCreateStaffModalProps> = ({
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [roles, setRoles] = useState<StaffRole[]>([]);
   
   // Create HR user service instance
   const hrUserService = createHRUserService(hrUser);
@@ -68,8 +82,20 @@ const HRCreateStaffModal: React.FC<HRCreateStaffModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       loadDepartments();
+      loadRoles();
     }
   }, [isOpen]);
+
+  const loadRoles = async () => {
+    try {
+      const response = await userService.listStaffRoles();
+      if (response.roles) {
+        setRoles(response.roles);
+      }
+    } catch (error) {
+      console.error('Failed to load roles:', error);
+    }
+  };
 
   const loadDepartments = async () => {
     try {
@@ -163,10 +189,11 @@ const HRCreateStaffModal: React.FC<HRCreateStaffModalProps> = ({
     onClose();
   };
 
-  const getRoleOptions = () => [
-    { value: 2, label: 'HR' },
-    { value: 3, label: 'Employee' },
-  ];
+  const getRoleOptions = () =>
+    roles.map((role) => ({
+      value: role.id,
+      label: formatRoleLabel(role.role_name),
+    }));
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>

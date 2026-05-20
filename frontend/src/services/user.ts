@@ -14,6 +14,11 @@ import type {
 
 export type { DetailedUser } from '../types/user';
 
+export interface StaffRole {
+  id: number;
+  role_name: string;
+}
+
 const getFriendlyErrorMessage = (error: string | string[]): string => {
   // Handle array of errors
   if (Array.isArray(error)) {
@@ -39,6 +44,26 @@ const getDeviceInfo = (): string => {
 };
 
 export const userService = {
+  // List staff roles (HR, Employee, etc.)
+  async listStaffRoles(): Promise<{ roles: StaffRole[]; error?: never } | { roles?: never; error: string }> {
+    try {
+      const response = await apiService.get<{ roles: StaffRole[] }>('/list-staff-roles/');
+
+      if (response.error) {
+        return { error: getFriendlyErrorMessage(response.error) };
+      }
+
+      if (!response.data?.roles) {
+        return { error: 'Failed to fetch staff roles' };
+      }
+
+      return { roles: response.data.roles };
+    } catch (error) {
+      console.error('List staff roles error:', error);
+      return { error: 'Failed to fetch staff roles. Please try again.' };
+    }
+  },
+
   // List all users with pagination
   async listUsers(page: number = 1, pageSize: number = 100): Promise<{ users: User[]; pagination?: any; error?: never } | { users?: never; pagination?: never; error: string }> {
     try {

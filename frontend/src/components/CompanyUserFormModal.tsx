@@ -13,10 +13,23 @@ import { departmentService } from '../services/department';
 import { locationService } from '../services/location';
 import { shiftService } from '../services/shift';
 import { profileService } from '../services/profile';
+import { userService } from '../services/user';
 import type { DetailedUser } from '../types/user';
 import type { Department } from '../types/department';
 import type { Location } from '../types/location';
 import type { Shift } from '../types/shift';
+import type { StaffRole } from '../services/user';
+
+const formatRoleLabel = (roleName: string) => {
+  switch (roleName.toLowerCase()) {
+    case 'hr':
+      return 'HR';
+    case 'employee':
+      return 'Employee';
+    default:
+      return roleName;
+  }
+};
 
 interface Assignment {
   shiftFK: number | null;
@@ -89,6 +102,7 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
   const [departments, setDepartments] = useState<Department[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const [roles, setRoles] = useState<StaffRole[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showShiftLocationForm, setShowShiftLocationForm] = useState(false);
@@ -230,15 +244,17 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
     if (isOpen) {
       const loadData = async () => {
         try {
-          const [deptResult, locResult, shiftResult] = await Promise.all([
+          const [deptResult, locResult, shiftResult, rolesResult] = await Promise.all([
             departmentService.listDepartmentsByCompany(companyId),
             locationService.listLocationsByCompany(companyId),
-            shiftService.listShiftsByCompany(companyId)
+            shiftService.listShiftsByCompany(companyId),
+            userService.listStaffRoles(),
           ]);
 
           if (deptResult.departments) setDepartments(deptResult.departments);
           if (locResult.locations) setLocations(locResult.locations);
           if (shiftResult.shifts) setShifts(shiftResult.shifts);
+          if (rolesResult.roles) setRoles(rolesResult.roles);
     } catch (error) {
           console.error('Error loading data:', error);
         }
@@ -647,8 +663,11 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
                   <SelectValue placeholder="Choose a role..." />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="2">HR</SelectItem>
-                <SelectItem value="3">Employee</SelectItem>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id.toString()}>
+                    {formatRoleLabel(role.role_name)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {errors.roleFk && (
@@ -815,7 +834,6 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
                     placeholder="Select start date"
                     disabled={isLoading}
                       error={!!errors[`assignment_${index}_startDate`]}
-                    disablePast={true}
                   />
                     {errors[`assignment_${index}_startDate`] && (
                       <p className="text-sm text-red-500">{errors[`assignment_${index}_startDate`]}</p>

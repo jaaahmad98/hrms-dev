@@ -304,3 +304,20 @@ def list_admin_users(request):
         total_key="total_users",
         extra_data={"message": "Admin users retrieved successfully"}
     )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsAdminOrHR])
+def list_staff_roles(request):
+    roles = Role.objects.exclude(role_name__iexact='admin').order_by('role_name')
+    roles_data = [
+        {
+            'id': role.id,
+            'role_name': role.role_name,
+        }
+        for role in roles
+    ]
+    return Response({
+        'roles': roles_data,
+        'message': 'Staff roles retrieved successfully',
+    })
