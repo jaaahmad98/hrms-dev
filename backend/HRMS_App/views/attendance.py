@@ -276,7 +276,7 @@ def get_clock_status(request, staff_id):
     today_clocks = ClockLog.objects.filter(
         staffFk=staff,
         clock_in_time__date=today
-    ).order_by('-clock_in_time')
+    ).select_related('staff_shiftFk__locationFK').order_by('-clock_in_time')
     
     if not today_clocks.exists():
         return Response({
@@ -347,6 +347,10 @@ def get_clock_history(request):
     paginated_records = paginator.paginate_queryset(clock_records, request)
     total_records = paginator.page.paginator.count
     
+    # Bulk fetch overtime to prevent N+1 Queries
+    log_ids = [r.id for r in paginated_records]
+    overtime_map = {o.clock_logFK.id: o for o in Overtime.objects.filter(clock_logFK__id__in=log_ids, is_deleted=False)}
+
     # Format the records
     history_records = []
     total_overtime_hours = 0.0
@@ -373,8 +377,8 @@ def get_clock_history(request):
         }
         
         # Add overtime information if available
-        try:
-            overtime_record = Overtime.objects.get(clock_logFK=record, is_deleted=False)
+        overtime_record = overtime_map.get(record.id)
+        if overtime_record:
             history_record["overtime"] = {
                 "id": overtime_record.id,
                 "overtime_type": overtime_record.overtime_type,
@@ -386,7 +390,7 @@ def get_clock_history(request):
             # Add to totals
             total_overtime_hours += float(overtime_record.total_overtime_hours)
             overtime_count += 1
-        except Overtime.DoesNotExist:
+        else:
             history_record["overtime"] = None
         
         history_records.append(history_record)
@@ -452,6 +456,10 @@ def get_staff_clock_history(request, staff_id):
     paginated_records = paginator.paginate_queryset(clock_records, request)
     total_records = paginator.page.paginator.count
     
+    # Bulk fetch overtime to prevent N+1 Queries
+    log_ids = [r.id for r in paginated_records]
+    overtime_map = {o.clock_logFK.id: o for o in Overtime.objects.filter(clock_logFK__id__in=log_ids, is_deleted=False)}
+
     # Format the records
     history_records = []
     total_overtime_hours = 0.0
@@ -478,8 +486,8 @@ def get_staff_clock_history(request, staff_id):
         }
         
         # Add overtime information if available
-        try:
-            overtime_record = Overtime.objects.get(clock_logFK=record, is_deleted=False)
+        overtime_record = overtime_map.get(record.id)
+        if overtime_record:
             history_record["overtime"] = {
                 "id": overtime_record.id,
                 "overtime_type": overtime_record.overtime_type,
@@ -491,7 +499,7 @@ def get_staff_clock_history(request, staff_id):
             # Add to totals
             total_overtime_hours += float(overtime_record.total_overtime_hours)
             overtime_count += 1
-        except Overtime.DoesNotExist:
+        else:
             history_record["overtime"] = None
         
         history_records.append(history_record)
@@ -631,6 +639,13 @@ def get_clock_logs_by_month_year(request):
     paginated_logs = paginator.paginate_queryset(clock_logs, request)
     total_logs = paginator.page.paginator.count
     
+    # Optimization: Prevent N+1 queries by fetching profiles and overtimes in bulk
+    staff_ids = {log.staffFk.id for log in paginated_logs}
+    profile_map = {p.staffFK.id: p for p in Profile.objects.filter(staffFK__id__in=staff_ids).select_related('departmentFK__companyFK')}
+    
+    log_ids = [log.id for log in paginated_logs]
+    overtime_map = {o.clock_logFK.id: o for o in Overtime.objects.filter(clock_logFK__id__in=log_ids, is_deleted=False)}
+
     # Format the logs
     logs_data = []
     total_late_hours = timedelta()
@@ -642,12 +657,12 @@ def get_clock_logs_by_month_year(request):
         location_name = log.staff_shiftFk.locationFK.location_name if log.staff_shiftFk else "Unknown Location"
         
         # Get profile information (full name)
-        try:
-            profile = Profile.objects.get(staffFK=log.staffFk)
+        profile = profile_map.get(log.staffFk.id)
+        if profile and profile.departmentFK and profile.departmentFK.companyFK:
             full_name = profile.full_name
             department_name = profile.departmentFK.department_name
             company_name = profile.departmentFK.companyFK.company_name
-        except Profile.DoesNotExist:
+        else:
             full_name = None
             department_name = "N/A"
             company_name = "N/A"
@@ -712,8 +727,8 @@ def get_clock_logs_by_month_year(request):
             log_data["is_late"] = False
         
         # Add overtime information if available
-        try:
-            overtime_record = Overtime.objects.get(clock_logFK=log, is_deleted=False)
+        overtime_record = overtime_map.get(log.id)
+        if overtime_record:
             log_data["overtime"] = {
                 "id": overtime_record.id,
                 "overtime_type": overtime_record.overtime_type,
@@ -725,7 +740,7 @@ def get_clock_logs_by_month_year(request):
             # Add to totals
             total_overtime_hours += float(overtime_record.total_overtime_hours)
             overtime_count += 1
-        except Overtime.DoesNotExist:
+        else:
             log_data["overtime"] = None
         
         logs_data.append(log_data)

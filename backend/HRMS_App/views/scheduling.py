@@ -296,16 +296,13 @@ def delete_shift(request, shift_id):
         shift = Shift.objects.get(id=shift_id, is_deleted=False)
 
         user = request.user
-        user_profile = Profile.objects.get(staffFK=user)
-        role_name = (
-            (user_profile.roleFK.role_name or "").strip().lower()
-            if user_profile.roleFK
-            else ""
-        )
+        user_role = getattr(user, 'roleFk', None)
+        role_name = user_role.role_name.lower() if user_role and user_role.role_name else ""
 
         if role_name == "admin":
             pass
         elif role_name == "hr":
+            user_profile = Profile.objects.get(staffFK=user)
             if user_profile.departmentFK.companyFK != shift.companyFK:
                 return Response(
                     {
@@ -364,7 +361,8 @@ def list_shifts(request):
     Only accessible by Admin or HR users.
     """
     # Get shifts based on user's role and company
-    if request.user.roleFk.role_name.lower() == 'admin':
+    user_role = getattr(request.user, 'roleFk', None)
+    if user_role and user_role.role_name.lower() == 'admin':
         # Admin can see all shifts
         shifts = Shift.objects.filter(is_deleted=False).select_related('companyFK').all()
     else:
@@ -405,7 +403,8 @@ def list_shifts_by_company(request, company_id):
         }, status=status.HTTP_404_NOT_FOUND)
     
     # Check if HR user can access this company
-    if request.user.roleFk.role_name.lower() == 'hr':
+    user_role = getattr(request.user, 'roleFk', None)
+    if user_role and user_role.role_name.lower() == 'hr':
         hr_company, error_resp = get_hr_company(request.user)
         if error_resp:
             return error_resp
@@ -480,7 +479,8 @@ def list_staff_shifts(request):
     include_deleted = request.GET.get('include_deleted', 'false').lower() == 'true'
     
     # Get staff shifts based on user's role and company
-    if request.user.roleFk.role_name.lower() == 'admin':
+    user_role = getattr(request.user, 'roleFk', None)
+    if user_role and user_role.role_name.lower() == 'admin':
         # Admin can see all staff shifts
         staff_shifts = StaffShift.objects.select_related(
             'staffFK', 'locationFK', 'shiftFK'
