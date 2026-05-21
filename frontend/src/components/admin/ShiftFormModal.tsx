@@ -17,7 +17,6 @@ import {
   SelectValue,
 } from '../ui/select';
 import { Switch } from '../ui/switch';
-import { TimePicker } from '../ui/time-picker';
 import { toast } from 'sonner';
 import type { Shift, CreateShiftRequest, UpdateShiftRequest, ShiftApiError } from '../../types/shift';
 
@@ -256,11 +255,14 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label className="text-sm font-medium">Start Time</Label>
-              <TimePicker
-                value={formData.start_hour}
-                onChange={(value) => handleInputChange('start_hour', value)}
-                placeholder="Select start time"
-                error={!!errors.start_hour}
+              <Input
+                type="time"
+                value={formData.start_hour ? formData.start_hour.substring(0, 5) : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  handleInputChange('start_hour', val ? (val.length === 5 ? val + ':00' : val) : '');
+                }}
+                className={errors.start_hour ? 'border-red-500 focus:ring-red-500' : ''}
               />
               {errors.start_hour && (
                 <p className="text-sm text-red-500 flex items-center gap-1">
@@ -274,11 +276,14 @@ export const ShiftFormModal: React.FC<ShiftFormModalProps> = ({
 
             <div className="space-y-2">
               <Label className="text-sm font-medium">End Time</Label>
-              <TimePicker
-                value={formData.end_hour}
-                onChange={(value) => handleInputChange('end_hour', value)}
-                placeholder="Select end time"
-                error={!!errors.end_hour}
+              <Input
+                type="time"
+                value={formData.end_hour ? formData.end_hour.substring(0, 5) : ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  handleInputChange('end_hour', val ? (val.length === 5 ? val + ':00' : val) : '');
+                }}
+                className={errors.end_hour ? 'border-red-500 focus:ring-red-500' : ''}
               />
               {errors.end_hour && (
                 <p className="text-sm text-red-500 flex items-center gap-1">
