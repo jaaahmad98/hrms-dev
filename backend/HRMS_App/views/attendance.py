@@ -38,7 +38,7 @@ def clock_in(request):
         }, status=status.HTTP_400_BAD_REQUEST)
     
     # Check if user is already clocked in today
-    today = timezone.now().date()
+    today = timezone.localdate()
     existing_clock_in = ClockLog.objects.filter(
         staffFk=staff,
         clock_in_time__date=today,
@@ -136,7 +136,7 @@ def clock_out(request):
         }, status=status.HTTP_400_BAD_REQUEST)
     
     # Find the active clock in record for today
-    today = timezone.now().date()
+    today = timezone.localdate()
     clock_log = ClockLog.objects.filter(
         staffFk=staff,
         clock_in_time__date=today,
@@ -270,7 +270,7 @@ def get_clock_status(request, staff_id):
                 "success": False,
                 "error": "Profile not found for staff member."
             }, status=status.HTTP_404_NOT_FOUND)
-    today = timezone.now().date()
+    today = timezone.localdate()
     
     # Get today's clock records
     today_clocks = ClockLog.objects.filter(

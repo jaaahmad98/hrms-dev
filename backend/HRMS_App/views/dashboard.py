@@ -20,7 +20,7 @@ from .utils import (
 def staff_dashboard(request):
 
     staff = request.user
-    today = timezone.now().date()
+    today = timezone.localdate()
     current_time = timezone.now()
     
     # Get current clock status
@@ -65,9 +65,11 @@ def staff_dashboard(request):
         staff_profile = Profile.objects.select_related('departmentFK__companyFK').get(staffFK=staff)
         department_name = staff_profile.departmentFK.department_name
         company_name = staff_profile.departmentFK.companyFK.company_name
+        full_name = staff_profile.full_name
     except Profile.DoesNotExist:
         department_name = "N/A"
         company_name = "N/A"
+        full_name = None
     
     # Calculate total late hours (all time) based on clock in after shift time + grace period
     total_late_hours = timedelta()
@@ -187,6 +189,7 @@ def staff_dashboard(request):
         "staff_info": {
             "staff_id": staff.id,
             "staff_name": staff.username,
+            "full_name": full_name,
             "role": staff.roleFk.role_name if staff.roleFk else None,
             "department": department_name,
             "company": company_name
@@ -233,7 +236,7 @@ def hr_company_dashboard(request):
     Shows company overview, staff statistics, attendance data, and alerts.
     """
     user = request.user
-    today = timezone.now().date()
+    today = timezone.localdate()
     current_time = timezone.now()
     
     # Get HR user's company
@@ -604,7 +607,7 @@ def hr_company_attendance_trends(request):
     Shows attendance data for 1 month, 3 months, and 6 months periods.
     """
     user = request.user
-    today = timezone.now().date()
+    today = timezone.localdate()
     
     # Get HR user's company
     hr_company, error_resp = get_hr_company(user)
@@ -832,7 +835,7 @@ def admin_dashboard(request):
         total_admins = Staff.objects.filter(roleFk__role_name__iexact='admin').count()
         
         # Today's clock-ins count
-        today = timezone.now().date()
+        today = timezone.localdate()
         today_clock_ins = ClockLog.objects.filter(
             clock_in_time__date=today
         ).count()

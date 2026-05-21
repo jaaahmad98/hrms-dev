@@ -30,6 +30,7 @@ interface StaffDashboardData {
   staff_info: {
     staff_id: number;
     staff_name: string;
+    full_name?: string;
     role: string;
     department: string;
     company: string;
@@ -764,7 +765,7 @@ const StaffDashboard: React.FC<StaffDashboardProps> = ({ user }) => {
                 locationValidation={locationValidation}
                 onClockIn={handleClockIn}
                 onClockOut={handleClockOut}
-                userName={dashboardData?.staff_info?.staff_name || user.name}
+                userName={dashboardData?.staff_info?.full_name || dashboardData?.staff_info?.staff_name || user.name}
                 currentShift={dashboardData?.today_shift ?? undefined}
               />
             </div>

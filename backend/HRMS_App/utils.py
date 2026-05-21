@@ -79,7 +79,7 @@ def get_active_staff_shift_for_date(staff, on_date):
     not deleted, active shift template, and either no end (ongoing) or end >= date.
     """
     if on_date is None:
-        on_date = timezone.now().date()
+        on_date = timezone.localdate()
     return (
         StaffShift.objects.filter(
             staffFK=staff,
