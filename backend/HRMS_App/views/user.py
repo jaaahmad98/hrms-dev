@@ -211,7 +211,10 @@ def list_users_by_company(request, company_id):
                 "name": profile.departmentFK.department_name,
                 "location": profile.departmentFK.department_location
             } if profile else None,
-            "profile": {"position": profile.position} if profile else None,
+            "profile": {
+                "position": profile.position,
+                "full_name": profile.full_name
+            } if profile else None,
             "location_assignments": [{
                 "id": a.id, "location_name": a.locationFK.location_name, "location_type": a.locationFK.location_type,
                 "shift_name": a.shiftFK.shift_name, "start_date": a.start_date, "end_date": a.end_date

@@ -168,6 +168,7 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      fixedWeeks
       className={cn("p-3", className)}
       style={{
         width: 248.8 * (columnsDisplayed ?? 1) + "px",
