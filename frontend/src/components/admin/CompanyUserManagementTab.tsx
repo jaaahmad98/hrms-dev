@@ -139,14 +139,14 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
       enableHiding: false,
     },
           {
-        accessorFn: (row) => row.profile?.full_name || row.staff.username,
+        accessorFn: (row) => (row.profile as any)?.full_name || row.staff.username,
         id: "name",
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Staff Name" />
         ),
         cell: ({ row }) => {
           const user = row.original;
-          const fullName = user.profile?.full_name || user.staff.username;
+          const fullName = (user.profile as any)?.full_name || user.staff.username;
           return (
             <div className="flex items-center space-x-2">
               <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center">

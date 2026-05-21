@@ -170,7 +170,7 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
     if (isOpen) {
               const originalData = {
         username: user?.username || '',
-        full_name: detailedUser?.profile?.full_name || '',
+        full_name: (detailedUser?.profile as any)?.full_name || '',
         roleFk: user?.roleFk || 0,
         password: '',
         departmentFK: 0,
