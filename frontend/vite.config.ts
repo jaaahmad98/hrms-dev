@@ -6,6 +6,14 @@ import { defineConfig } from "vite"
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    host: true,
+    allowedHosts: [
+      'hrms.infinicore.com.my',
+      '192.168.0.3',
+      'localhost'
+    ],
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
