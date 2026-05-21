@@ -29,14 +29,6 @@ const CompanyTabsNavigation: React.FC<CompanyTabsNavigationProps> = ({
       count: 0
     },
     {
-      value: 'users',
-      icon: Users,
-      label: 'Staff',
-      shortLabel: 'Staff',
-      color: 'text-green-600 dark:text-green-400',
-      count: 0
-    },
-    {
       value: 'departments',
       icon: Building,
       label: 'Departments',
@@ -66,6 +58,14 @@ const CompanyTabsNavigation: React.FC<CompanyTabsNavigationProps> = ({
       label: 'Shifts',
       shortLabel: 'Shifts',
       color: 'text-red-600 dark:text-red-400',
+      count: 0
+    },
+    {
+      value: 'users',
+      icon: Users,
+      label: 'Staff',
+      shortLabel: 'Staff',
+      color: 'text-green-600 dark:text-green-400',
       count: 0
     },
     {
@@ -117,4 +117,3 @@ const CompanyTabsNavigation: React.FC<CompanyTabsNavigationProps> = ({
 };
 
 export default CompanyTabsNavigation;
-

@@ -166,13 +166,6 @@ const CompanyDetailsView: React.FC<CompanyDetailsViewProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="users" className="space-y-4">
-          <CompanyUserManagementTab 
-            companyId={company.id}
-            companyName={company.company_name}
-          />
-        </TabsContent>
-
         <TabsContent value="departments" className="space-y-4">
           <DepartmentManagementTab 
             companyId={company.id}
@@ -204,6 +197,13 @@ const CompanyDetailsView: React.FC<CompanyDetailsViewProps> = ({
             commandAction={commandAction === 'create-shift' ? 'create-shift' : null}
           />
         </TabsContent>
+
+      <TabsContent value="users" className="space-y-4">
+        <CompanyUserManagementTab 
+          companyId={company.id}
+          companyName={company.company_name}
+        />
+      </TabsContent>
 
         <TabsContent value="statistics" className="space-y-4">
           <div>
