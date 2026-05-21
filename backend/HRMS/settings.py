@@ -142,6 +142,17 @@ if _db_engine == 'mysql':
             'OPTIONS': {'charset': 'utf8mb4'},
         }
     }
+elif _db_engine == 'postgresql':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': config('DB_NAME'),
+            'USER': config('DB_USER'),
+            'PASSWORD': config('DB_PASSWORD'),
+            'HOST': config('DB_HOST', default='localhost'),
+            'PORT': config('DB_PORT', default='5432'),
+        }
+    }
 else:
     DATABASES = {
         'default': {
