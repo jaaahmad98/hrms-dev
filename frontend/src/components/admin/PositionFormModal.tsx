@@ -196,8 +196,11 @@ const PositionFormModal: React.FC<PositionFormModalProps> = ({
               id="annual_leave"
               type="number"
               min="0"
-              value={formData.annual_leave}
-              onChange={(e) => handleInputChange('annual_leave', parseInt(e.target.value) || 0)}
+              value={formData.annual_leave === 0 ? '' : formData.annual_leave}
+              onChange={(e) => {
+                const val = e.target.value;
+                handleInputChange('annual_leave', val === '' ? 0 : Number(val));
+              }}
               placeholder="0"
               className={errors.annual_leave ? 'border-red-500' : ''}
             />
@@ -212,8 +215,11 @@ const PositionFormModal: React.FC<PositionFormModalProps> = ({
               id="medical_leave"
               type="number"
               min="0"
-              value={formData.medical_leave}
-              onChange={(e) => handleInputChange('medical_leave', parseInt(e.target.value) || 0)}
+              value={formData.medical_leave === 0 ? '' : formData.medical_leave}
+              onChange={(e) => {
+                const val = e.target.value;
+                handleInputChange('medical_leave', val === '' ? 0 : Number(val));
+              }}
               placeholder="0"
               className={errors.medical_leave ? 'border-red-500' : ''}
             />
@@ -228,8 +234,11 @@ const PositionFormModal: React.FC<PositionFormModalProps> = ({
               id="compassionate_leave"
               type="number"
               min="0"
-              value={formData.compassionate_leave}
-              onChange={(e) => handleInputChange('compassionate_leave', parseInt(e.target.value) || 0)}
+              value={formData.compassionate_leave === 0 ? '' : formData.compassionate_leave}
+              onChange={(e) => {
+                const val = e.target.value;
+                handleInputChange('compassionate_leave', val === '' ? 0 : Number(val));
+              }}
               placeholder="0"
               className={errors.compassionate_leave ? 'border-red-500' : ''}
             />
@@ -268,4 +277,3 @@ const PositionFormModal: React.FC<PositionFormModalProps> = ({
 };
 
 export default PositionFormModal;
-

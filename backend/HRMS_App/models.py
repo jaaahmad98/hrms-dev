@@ -12,6 +12,10 @@ class Role(models.Model):
 
     role_name = models.CharField(max_length=100, choices=ROLE_TYPES, unique=True)
 
+    def __str__(self):
+        # get_role_name_display() converts 'Hr' to 'HR', 'admin' to 'Admin', etc.
+        return self.get_role_name_display() or str(self.role_name)
+
 
 class Company(models.Model):
     company_name = models.CharField(max_length=100, unique=True)
@@ -20,12 +24,18 @@ class Company(models.Model):
     company_address3 = models.CharField(max_length=255)
     company_phone = models.CharField(max_length=15)
     company_email = models.EmailField(max_length=100)
+    
+    def __str__(self):
+        return str(self.company_name)
 
 class Staff(models.Model):
     username = models.CharField(max_length=100, unique=True)
     password = models.CharField(max_length=255)  # hashed password
     roleFk = models.ForeignKey(Role, on_delete=models.CASCADE, null=True, blank=True, related_name='staff_roles')
     device_info = models.TextField(null=True, blank=True)
+
+    def __str__(self):
+        return str(self.username)
 
     def set_password(self, raw_password):
         self.password = make_password(raw_password)
@@ -59,6 +69,9 @@ class Department(models.Model):
     department_name = models.CharField(max_length=100)
     department_location = models.CharField(max_length=100)
     companyFK = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='company_departments')
+
+    def __str__(self):
+        return f"{self.department_name} - {self.companyFK.company_name}"
 
 
 class Profile (models.Model):
@@ -100,6 +113,9 @@ class Profile (models.Model):
     date_of_joining = models.DateField(null=True, blank=True)
     bank_name = models.CharField(max_length=100, null=True, blank=True)
     bank_account_number = models.CharField(max_length=50, unique=True, null=True, blank=True)
+    
+    def __str__(self):
+        return str(self.full_name or self.staffFK.username)
 
 
 class SpouseInfo(models.Model):
@@ -162,6 +178,8 @@ class Location(models.Model):
     companyFK = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='company_locations')
     is_deleted = models.BooleanField(default=False, help_text="Soft delete flag - location is marked as deleted but not removed from database")
 
+    def __str__(self):
+        return str(self.location_name)
 
 
 
@@ -272,11 +290,17 @@ class Overtime(models.Model):
     # System fields
     is_deleted = models.BooleanField(default=False, help_text="Soft delete flag")
 
+    def __str__(self):
+        return f"{self.get_overtime_type_display()} - {self.clock_logFK.staffFk.username}"
+
 # Leave Application Model
 
 class Leave_Type(models.Model):
     leave_type_id = models.AutoField(primary_key=True)
     leave_name = models.CharField(max_length=100)
+    
+    def __str__(self):
+        return str(self.leave_name)
 
 
 class Leave_Balance(models.Model):
@@ -288,6 +312,9 @@ class Leave_Balance(models.Model):
     entitled_days = models.DecimalField(max_digits=5, decimal_places=1, default=0.0)
     used_days = models.DecimalField(max_digits=5, decimal_places=1, default=0.0)
     emergency_count = models.IntegerField(default=0)  # Count of emergency leaves taken
+    
+    def __str__(self):
+        return f"{self.profileFK.full_name} - {self.leave_type_id.leave_name} ({self.year})"
     
 
 class LeaveSignatureStatus(models.TextChoices):
@@ -332,6 +359,9 @@ class Leave_Request(models.Model):
     printed_form_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp when staff printed the leave form")
     uploaded_proof_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp when signed form was uploaded")
     status_finalized_at = models.DateTimeField(null=True, blank=True, help_text="Timestamp when HR approved/rejected the request")
+
+    def __str__(self):
+        return f"Leave {self.request_id} - {self.profileFK.full_name} ({self.status})"
 
 
 class LeaveSignatureAuditAction(models.TextChoices):
@@ -378,6 +408,9 @@ class Position(models.Model):
     class Meta:
         # Removed unique_together constraint to allow duplicate position names
         pass
+        
+    def __str__(self):
+        return str(self.position_name)
 
 
 class Position_Leave_Entitlement(models.Model):
@@ -385,6 +418,6 @@ class Position_Leave_Entitlement(models.Model):
     position_id = models.ForeignKey('Position', on_delete=models.CASCADE)
     leave_type_id = models.ForeignKey('Leave_Type', on_delete=models.CASCADE)
     entitled_days = models.IntegerField()
-
-
-
+    
+    def __str__(self):
+        return f"{self.position_id.position_name} - {self.leave_type_id.leave_name}"
