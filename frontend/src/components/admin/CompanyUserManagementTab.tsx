@@ -80,8 +80,8 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
 
   // Export columns configuration
   const exportColumns: ExportColumn[] = [
-    { header: 'ID', accessorKey: 'staff.id' },
-    { header: 'Staff', accessorKey: 'staff.username' },
+    { header: 'Employee ID', accessorKey: 'staff.username' },
+    { header: 'Full Name', accessorKey: 'profile.full_name' },
     { header: 'Role', accessorKey: 'staff.role_name' },
     { 
       header: 'Position', 
@@ -139,21 +139,22 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
       enableHiding: false,
     },
           {
-        accessorFn: (row) => row.staff.username,
-        id: "username",
+        accessorFn: (row) => row.profile?.full_name || row.staff.username,
+        id: "name",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Username" />
+          <DataTableColumnHeader column={column} title="Staff Name" />
         ),
         cell: ({ row }) => {
           const user = row.original;
+          const fullName = user.profile?.full_name || user.staff.username;
           return (
             <div className="flex items-center space-x-2">
               <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center">
                 <UserIcon className="w-4 h-4 text-purple-600" />
               </div>
               <div>
-                <div className="font-medium text-gray-900 dark:text-gray-100">{user.staff.username}</div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">ID: {user.staff.id}</div>
+                <div className="font-medium text-gray-900 dark:text-gray-100">{fullName}</div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">Employee ID: {user.staff.username}</div>
               </div>
             </div>
           );
@@ -564,7 +565,7 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
         const profileData: CreateProfileRequest = {
           staffFK: userId,
           departmentFK: userData.departmentFK,
-          full_name: userData.username
+          full_name: userData.full_name || userData.username
         };
         
         const profileResult = await profileService.createProfile(profileData);
@@ -674,7 +675,7 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
             <DataTable 
               columns={columns} 
               data={users} 
-              searchKey="username"
+              searchKey="name"
               searchPlaceholder="Search users..."
               exportColumns={exportColumns}
               exportTitle="Company Users"

@@ -45,6 +45,7 @@ interface CompanyUserFormModalProps {
   onSave: (userData: { 
     username: string; 
     password: string; 
+    full_name?: string;
     roleFk: number; 
     departmentFK: number; 
     companyFK?: number;
@@ -65,6 +66,7 @@ interface ChangeTracker {
   assignmentsToDelete: number[]; // Track assignments to be deleted
   originalData: {
     username?: string;
+    full_name?: string;
     roleFk?: number;
     password?: string;
     departmentFK?: number;
@@ -84,6 +86,7 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
 }) => {
   const [formData, setFormData] = useState({
     username: '',
+    full_name: '',
     password: '',
     roleFk: 0,
     departmentFK: 0,
@@ -167,6 +170,7 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
     if (isOpen) {
               const originalData = {
         username: user?.username || '',
+        full_name: detailedUser?.profile?.full_name || '',
         roleFk: user?.roleFk || 0,
         password: '',
         departmentFK: 0,
@@ -217,6 +221,7 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
 
       setFormData({
         username: originalData.username,
+        full_name: originalData.full_name,
         password: originalData.password,
         roleFk: originalData.roleFk,
         departmentFK: originalData.departmentFK,
@@ -269,13 +274,14 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
   useEffect(() => {
     if (isOpen && changeTracker.originalData) {
       const usernameChanged = formData.username !== changeTracker.originalData.username;
+      const fullNameChanged = formData.full_name !== changeTracker.originalData.full_name;
       const roleChanged = formData.roleFk !== changeTracker.originalData.roleFk;
       const passwordChanged = formData.password && formData.password.trim() !== '' && formData.password !== changeTracker.originalData.password;
       
       const userChanged = Boolean(usernameChanged || roleChanged || passwordChanged);
 
       const profileChanged = 
-        formData.departmentFK !== changeTracker.originalData.departmentFK;
+        formData.departmentFK !== changeTracker.originalData.departmentFK || fullNameChanged;
 
       const assignmentsChanged = 
         JSON.stringify(formData.assignments) !== JSON.stringify(changeTracker.originalData.assignments);
@@ -304,7 +310,11 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
     const newErrors: Record<string, string> = {};
 
     if (!formData.username.trim()) {
-      newErrors.username = 'Username is required';
+      newErrors.username = 'Employee ID / Username is required';
+    }
+
+    if (!formData.full_name.trim()) {
+      newErrors.full_name = 'Full name is required';
     }
 
     if (!user && !formData.password.trim()) {
@@ -383,9 +393,10 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
 
     try {
       // Only send user data if it has changed
-      if (changeTracker.userChanged) {
+      if (changeTracker.userChanged || !user) {
         const userDataForAPI = {
           username: formData.username,
+          full_name: formData.full_name,
           password: formData.password || '', // Provide default empty string
           roleFk: formData.roleFk,
           departmentFK: formData.departmentFK || 0, // Provide default value
@@ -397,14 +408,9 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
       }
 
       // Handle profile changes (for new users, create profile)
-      if (changeTracker.profileChanged) {
-        if (!user) {
-          // For new users, profile will be created after user creation
-          console.log('Profile will be created after user creation');
-        } else {
-          // For existing users, handle profile updates here
+      if (changeTracker.profileChanged && user) {
+        // For existing users, handle profile updates here
           await handleProfileChanges();
-        }
       }
 
       // Handle assignment changes
@@ -431,62 +437,60 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
   const handleProfileChanges = async () => {
     if (!user || !detailedUser) return;
 
-    // Handle department changes for existing users
-    if (formData.departmentFK && formData.departmentFK > 0) {
-      try {
-        // Check if this is a new user (no existing department) or existing user (has department)
-        if (!detailedUser.department) {
-          // New user - create profile
+    try {
+      // Check if this is a new user (no existing department/profile) or existing user
+      if (!detailedUser.department && !detailedUser.profile) {
+        // New user - create profile
+        const createResult = await profileService.createProfile({
+          staffFK: user.id,
+          departmentFK: formData.departmentFK || 0,
+          full_name: formData.full_name || formData.username,
+          companyFK: companyId
+        });
+
+        if (createResult.error) {
+          toast.error(createResult.error);
+        } else {
+          toast.success('Profile created successfully');
+        }
+      } else {
+        // Existing user - try to get profile ID first, then update
+        console.log('Getting profile for user ID:', user.id);
+        const profileResult = await profileService.getProfileByStaff(user.id);
+        
+        if (profileResult.error || !profileResult.profile) {
+          console.log('Profile not found, trying to create:', profileResult.error);
+          // If we can't get profile, try to create one
           const createResult = await profileService.createProfile({
             staffFK: user.id,
-            departmentFK: formData.departmentFK,
-            full_name: user.username,
+            departmentFK: formData.departmentFK || 0,
+            full_name: formData.full_name || formData.username,
             companyFK: companyId
           });
 
           if (createResult.error) {
             toast.error(createResult.error);
           } else {
-            toast.success('Profile created and department assigned successfully');
+            toast.success('Profile created successfully');
           }
         } else {
-          // Existing user - try to get profile ID first, then update
-          console.log('Getting profile for user ID:', user.id);
-          const profileResult = await profileService.getProfileByStaff(user.id);
-          
-          if (profileResult.error) {
-            console.log('Profile not found, trying to create:', profileResult.error);
-            // If we can't get profile, try to create one (might work if profile doesn't exist)
-            const createResult = await profileService.createProfile({
-              staffFK: user.id,
-              departmentFK: formData.departmentFK,
-              full_name: user.username,
-              companyFK: companyId
-            });
+          console.log('Profile found, updating with ID:', profileResult.profile.id);
+          // Profile exists, update it using the updateProfile API
+          const updateResult = await profileService.updateProfile(profileResult.profile.id, {
+            departmentFK: formData.departmentFK || profileResult.profile.departmentFK,
+            full_name: formData.full_name
+          });
 
-            if (createResult.error) {
-              toast.error(createResult.error);
-            } else {
-              toast.success('Department updated successfully');
-            }
+          if (updateResult.error) {
+            toast.error(updateResult.error);
           } else {
-            console.log('Profile found, updating with ID:', profileResult.profile!.id);
-            // Profile exists, update it using the updateProfile API
-            const updateResult = await profileService.updateProfile(profileResult.profile!.id, {
-              departmentFK: formData.departmentFK
-            });
-
-            if (updateResult.error) {
-              toast.error(updateResult.error);
-            } else {
-              toast.success('Department updated successfully');
-            }
+            toast.success('Profile updated successfully');
           }
         }
-      } catch (error) {
-        console.error('Profile update error:', error);
-        toast.error('Failed to update profile');
       }
+    } catch (error) {
+      console.error('Profile update error:', error);
+      toast.error('Failed to update profile');
     }
   };
 
@@ -605,11 +609,11 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
           {/* Basic Information Section */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
           <div className="space-y-2">
-            <Label htmlFor="username">Username *</Label>
+            <Label htmlFor="username">Employee ID / Username *</Label>
             <Input
               id="username"
               type="text"
-              placeholder="Enter username"
+              placeholder="Enter employee ID or username"
               value={formData.username}
               onChange={(e) => handleInputChange('username', e.target.value)}
               disabled={isLoading}
@@ -617,6 +621,22 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
             />
             {errors.username && (
               <p className="text-sm text-red-500">{errors.username}</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="full_name">Full Name *</Label>
+            <Input
+              id="full_name"
+              type="text"
+              placeholder="Enter full name"
+              value={formData.full_name}
+              onChange={(e) => handleInputChange('full_name', e.target.value)}
+              disabled={isLoading}
+              className={`w-full ${errors.full_name ? 'border-red-500' : ''}`}
+            />
+            {errors.full_name && (
+              <p className="text-sm text-red-500">{errors.full_name}</p>
             )}
           </div>
 
@@ -982,7 +1002,3 @@ const CompanyUserFormModal: React.FC<CompanyUserFormModalProps> = ({
 };
 
 export default CompanyUserFormModal;
-
-
-
-
