@@ -467,10 +467,10 @@ const LocationMapLeaflet: React.FC<LocationMapLeafletProps> = ({
     <Card className="overflow-hidden flex flex-col h-full">
       <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 flex-grow flex flex-col" style={{ minHeight: '400px' }}>
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex-1 -mt-2">
-            <h1 className="text-lg font-bold text-foreground">
-              Hi {userName ? (userName.length > 15 ? userName.substring(0, 15) + '...' : userName) : 'there'}! 👋
+        <div className="flex items-start justify-between">
+          <div className="flex-1 -mt-2 pr-4">
+            <h1 className="text-lg font-bold text-foreground break-words whitespace-normal leading-tight">
+              Hi {userName || 'there'}! 👋
             </h1>
             <p className="text-muted-foreground text-xs mt-1">Let's get to work!</p>
           </div>
