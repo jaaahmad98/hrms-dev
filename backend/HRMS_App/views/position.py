@@ -12,8 +12,9 @@ from ..permission import IsAdminOrCompanyHR, IsOwnerOrCompanyHROrAdmin
 from .utils import (
     sync_leave_balances_from_position,
     get_hr_company,
-    get_position_entitlements_mapped,
-    get_leave_type_ids
+    build_position_entitlements_from_fields,
+    save_position_entitlements,
+    get_position_leave_summary,
 )
 
 
@@ -29,30 +30,9 @@ def create_position(request):
     
     # If entitlements array is not provided, but individual leave fields are, convert them
     if not entitlements and (annual_leave is not None or medical_leave is not None or compassionate_leave is not None):
-        # Get leave type IDs
-        leave_type_map = get_leave_type_ids()
-        annual_leave_id = leave_type_map.get('annual leave')
-        medical_leave_id = leave_type_map.get('medical leave')
-        compassionate_leave_id = leave_type_map.get('compassionate leave')
-        
-        # Build entitlements array from individual fields
-        # Include 0 values as well, so they show up in the UI
-        entitlements = []
-        if annual_leave is not None and annual_leave_id is not None:
-            entitlements.append({
-                'leave_type_id': annual_leave_id,
-                'entitled_days': float(annual_leave) if annual_leave >= 0 else 0.0
-            })
-        if medical_leave is not None and medical_leave_id is not None:
-            entitlements.append({
-                'leave_type_id': medical_leave_id,
-                'entitled_days': float(medical_leave) if medical_leave >= 0 else 0.0
-            })
-        if compassionate_leave is not None and compassionate_leave_id is not None:
-            entitlements.append({
-                'leave_type_id': compassionate_leave_id,
-                'entitled_days': float(compassionate_leave) if compassionate_leave >= 0 else 0.0
-            })
+        entitlements = build_position_entitlements_from_fields(
+            annual_leave, medical_leave, compassionate_leave
+        )
 
     if not position_name:
         return Response({'error': 'Position name is required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -90,41 +70,9 @@ def create_position(request):
         description=description if description else None
     )
 
-    created_entitlements = []
-    for e in entitlements:
-        leave_type_id = e.get('leave_type_id')
-        entitled_days = e.get('entitled_days')
+    created_entitlements = save_position_entitlements(position, entitlements)
 
-        if not leave_type_id or entitled_days is None:
-            continue
-
-        try:
-            leave_type = Leave_Type.objects.get(pk=leave_type_id)
-            entitlement = Position_Leave_Entitlement.objects.create(
-                position_id=position,
-                leave_type_id=leave_type,
-                entitled_days=entitled_days
-            )
-            created_entitlements.append({
-                "leave_type": leave_type.leave_name,
-                "entitled_days": entitled_days
-            })
-        except Leave_Type.DoesNotExist:
-            continue
-
-    # Get entitlements using leave_type_id (clean approach)
-    entitlement_map = get_position_entitlements_mapped(position)
-    leave_type_map = get_leave_type_ids()
-    
-    # Get specific leave type IDs
-    annual_leave_id = leave_type_map.get('annual leave')
-    medical_leave_id = leave_type_map.get('medical leave')
-    compassionate_leave_id = leave_type_map.get('compassionate leave')
-    
-    # Get entitlement days by leave_type_id
-    annual_leave = entitlement_map.get(annual_leave_id, 0.0) if annual_leave_id else 0.0
-    medical_leave = entitlement_map.get(medical_leave_id, 0.0) if medical_leave_id else 0.0
-    compassionate_leave = entitlement_map.get(compassionate_leave_id, 0.0) if compassionate_leave_id else 0.0
+    leave_summary = get_position_leave_summary(position)
     
     return Response({
         'message': 'Position created successfully.',
@@ -133,9 +81,7 @@ def create_position(request):
             'position_id': position.position_id,
             'position_name': position.position_name,
             'description': position.description,
-            'annual_leave': annual_leave,
-            'medical_leave': medical_leave,
-            'compassionate_leave': compassionate_leave,
+            **leave_summary,
             'companyFK': company.id,
             'created_at': position.created_at.isoformat() if position.created_at else None
         },
@@ -147,7 +93,7 @@ def create_position(request):
 def update_position(request, position_id):
     """
     Update an existing position.
-    Allows updating position_name, description, and companyFK.
+    Allows updating position_name, description, companyFK, and leave entitlements.
     """
     try:
         position = Position.objects.get(pk=position_id)
@@ -187,18 +133,20 @@ def update_position(request, position_id):
             position.companyFK = None
     
     position.save()
-    
-    # Get entitlements for response
-    entitlement_map = get_position_entitlements_mapped(position)
-    leave_type_map = get_leave_type_ids()
-    
-    annual_leave_id = leave_type_map.get('annual leave')
-    medical_leave_id = leave_type_map.get('medical leave')
-    compassionate_leave_id = leave_type_map.get('compassionate leave')
-    
-    annual_leave = entitlement_map.get(annual_leave_id, 0.0) if annual_leave_id else 0.0
-    medical_leave = entitlement_map.get(medical_leave_id, 0.0) if medical_leave_id else 0.0
-    compassionate_leave = entitlement_map.get(compassionate_leave_id, 0.0) if compassionate_leave_id else 0.0
+
+    annual_leave = request.data.get('annual_leave')
+    medical_leave = request.data.get('medical_leave')
+    compassionate_leave = request.data.get('compassionate_leave')
+    entitlements = request.data.get('entitlements', [])
+
+    if not entitlements and (annual_leave is not None or medical_leave is not None or compassionate_leave is not None):
+        entitlements = build_position_entitlements_from_fields(
+            annual_leave, medical_leave, compassionate_leave
+        )
+    if entitlements:
+        save_position_entitlements(position, entitlements)
+
+    leave_summary = get_position_leave_summary(position)
     
     return Response({
         'message': 'Position updated successfully.',
@@ -207,9 +155,7 @@ def update_position(request, position_id):
             'position_id': position.position_id,
             'position_name': position.position_name,
             'description': position.description,
-            'annual_leave': annual_leave,
-            'medical_leave': medical_leave,
-            'compassionate_leave': compassionate_leave,
+            **leave_summary,
             'companyFK': position.companyFK.id if position.companyFK else None,
             'created_at': position.created_at.isoformat() if position.created_at else None
         }
@@ -225,28 +171,13 @@ def position_list(request):
     positions = Position.objects.all()
     positions_data = []
     
-    # Get leave type IDs once (more efficient)
-    leave_type_map = get_leave_type_ids()
-    annual_leave_id = leave_type_map.get('annual leave')
-    medical_leave_id = leave_type_map.get('medical leave')
-    compassionate_leave_id = leave_type_map.get('compassionate leave')
-    
     for position in positions:
-        # Get entitlements using leave_type_id (clean approach)
-        entitlement_map = get_position_entitlements_mapped(position)
-        
-        # Get entitlement days by leave_type_id
-        annual_leave = entitlement_map.get(annual_leave_id, 0.0) if annual_leave_id else 0.0
-        medical_leave = entitlement_map.get(medical_leave_id, 0.0) if medical_leave_id else 0.0
-        compassionate_leave = entitlement_map.get(compassionate_leave_id, 0.0) if compassionate_leave_id else 0.0
-        
+        leave_summary = get_position_leave_summary(position)
         positions_data.append({
             'id': position.position_id,
             'position_id': position.position_id,
             'position_name': position.position_name,
-            'annual_leave': annual_leave,
-            'medical_leave': medical_leave,
-            'compassionate_leave': compassionate_leave,
+            **leave_summary,
         })
     
     return Response(positions_data)
@@ -284,29 +215,14 @@ def list_positions_by_company(request, company_id):
     positions = Position.objects.filter(companyFK=company)
     positions_data = []
     
-    # Get leave type IDs once (more efficient)
-    leave_type_map = get_leave_type_ids()
-    annual_leave_id = leave_type_map.get('annual leave')
-    medical_leave_id = leave_type_map.get('medical leave')
-    compassionate_leave_id = leave_type_map.get('compassionate leave')
-    
     for position in positions:
-        # Get entitlements using leave_type_id (clean approach)
-        entitlement_map = get_position_entitlements_mapped(position)
-        
-        # Get entitlement days by leave_type_id
-        annual_leave = entitlement_map.get(annual_leave_id, 0.0) if annual_leave_id else 0.0
-        medical_leave = entitlement_map.get(medical_leave_id, 0.0) if medical_leave_id else 0.0
-        compassionate_leave = entitlement_map.get(compassionate_leave_id, 0.0) if compassionate_leave_id else 0.0
-        
+        leave_summary = get_position_leave_summary(position)
         positions_data.append({
             'id': position.position_id,
             'position_id': position.position_id,
             'position_name': position.position_name,
             'description': position.description,
-            'annual_leave': annual_leave,
-            'medical_leave': medical_leave,
-            'compassionate_leave': compassionate_leave,
+            **leave_summary,
             'companyFK': position.companyFK.id if position.companyFK else company_id,
             'created_at': position.created_at.isoformat() if position.created_at else None,
         })

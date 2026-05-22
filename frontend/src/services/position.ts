@@ -40,7 +40,8 @@ export const positionService = {
         return { error: 'Failed to load positions' };
       }
       
-      return { positions: response.data.data.positions || [] };
+      const positions = response.data.data.positions || [];
+      return { positions };
     } catch (error) {
       console.error('List positions error:', error);
       return { error: 'Failed to load positions. Please try again.' };

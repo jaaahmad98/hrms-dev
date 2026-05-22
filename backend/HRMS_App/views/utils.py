@@ -348,6 +348,108 @@ def get_leave_type_ids():
     return leave_type_map
 
 
+STANDARD_LEAVE_TYPE_NAMES = {
+    'annual leave': 'Annual Leave',
+    'medical leave': 'Medical Leave',
+    'compassionate leave': 'Compassionate Leave',
+}
+
+
+def resolve_standard_leave_type_id(kind: str):
+    """Resolve standard leave type IDs, creating missing types when needed."""
+    canonical_name = STANDARD_LEAVE_TYPE_NAMES.get(kind)
+    if not canonical_name:
+        return None
+
+    leave_type_map = get_leave_type_ids()
+    if kind in leave_type_map:
+        return leave_type_map[kind]
+
+    leave_type = Leave_Type.objects.filter(leave_name__iexact=canonical_name).first()
+    if leave_type:
+        return leave_type.leave_type_id
+
+    token = kind.split()[0]
+    leave_type = (
+        Leave_Type.objects.filter(leave_name__icontains=token)
+        .exclude(leave_name__iexact='Emergency Leave')
+        .order_by('leave_type_id')
+        .first()
+    )
+    if leave_type:
+        return leave_type.leave_type_id
+
+    leave_type, _ = Leave_Type.objects.get_or_create(leave_name=canonical_name)
+    return leave_type.leave_type_id
+
+
+def get_standard_leave_type_ids():
+    return {
+        kind: resolve_standard_leave_type_id(kind)
+        for kind in STANDARD_LEAVE_TYPE_NAMES
+    }
+
+
+def build_position_entitlements_from_fields(annual_leave, medical_leave, compassionate_leave):
+    leave_type_map = get_standard_leave_type_ids()
+    entitlements = []
+    for kind, value in (
+        ('annual leave', annual_leave),
+        ('medical leave', medical_leave),
+        ('compassionate leave', compassionate_leave),
+    ):
+        if value is None:
+            continue
+        leave_type_id = leave_type_map.get(kind)
+        if leave_type_id is None:
+            continue
+        entitlements.append({
+            'leave_type_id': leave_type_id,
+            'entitled_days': float(value) if value >= 0 else 0.0,
+        })
+    return entitlements
+
+
+def save_position_entitlements(position, entitlements):
+    saved = []
+    for entitlement_data in entitlements:
+        leave_type_id = entitlement_data.get('leave_type_id')
+        entitled_days = entitlement_data.get('entitled_days')
+        if leave_type_id is None or entitled_days is None:
+            continue
+        try:
+            leave_type = Leave_Type.objects.get(pk=leave_type_id)
+        except Leave_Type.DoesNotExist:
+            continue
+        Position_Leave_Entitlement.objects.update_or_create(
+            position_id=position,
+            leave_type_id=leave_type,
+            defaults={'entitled_days': entitled_days},
+        )
+        saved.append({
+            'leave_type': leave_type.leave_name,
+            'entitled_days': float(entitled_days),
+        })
+    return saved
+
+
+def get_position_leave_summary(position):
+    entitlement_map = get_position_entitlements_mapped(position)
+    leave_type_map = get_standard_leave_type_ids()
+
+    def _days(kind):
+        leave_type_id = leave_type_map.get(kind)
+        if not leave_type_id:
+            return 0.0
+        return entitlement_map.get(leave_type_id, 0.0)
+
+    return {
+        'annual_leave': _days('annual leave'),
+        'medical_leave': _days('medical leave'),
+        'compassionate_leave': _days('compassionate leave'),
+    }
+
+
 def _get_leave_request_queryset_for_user(user, company_id=None):
     """
     Helper to build the leave request queryset respecting user role.
