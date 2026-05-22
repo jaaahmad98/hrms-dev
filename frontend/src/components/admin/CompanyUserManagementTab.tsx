@@ -80,18 +80,30 @@ const CompanyUserManagementTab: React.FC<CompanyUserManagementTabProps> = ({
 
   // Export columns configuration
   const exportColumns: ExportColumn[] = [
-    { header: 'Employee ID', accessorKey: 'staff.username' },
-    { header: 'Full Name', accessorKey: 'profile.full_name' },
-    { header: 'Role', accessorKey: 'staff.role_name' },
+    { 
+      header: 'Employee ID', 
+      accessorKey: 'staff',
+      cell: (value: any) => value?.username || ''
+    },
+    { 
+      header: 'Full Name', 
+      accessorKey: 'profile',
+      cell: (value: any, row?: any) => row?.profile?.full_name || row?.staff?.username || value?.full_name || ''
+    },
+    { 
+      header: 'Role', 
+      accessorKey: 'staff',
+      cell: (value: any) => value?.role_name || ''
+    },
     { 
       header: 'Position', 
-      accessorKey: 'profile.position',
-      cell: (value: any) => value || 'Not Assigned'
+      accessorKey: 'profile',
+      cell: (value: any) => value?.position || 'Not Assigned'
     },
     { 
       header: 'Department', 
-      accessorKey: 'department.name',
-      cell: (value: any) => value || 'Not Assigned'
+      accessorKey: 'department',
+      cell: (value: any) => value?.name || 'Not Assigned'
     },
     { 
       header: 'Location', 

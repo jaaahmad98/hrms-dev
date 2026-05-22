@@ -47,12 +47,12 @@ export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
       if (company) {
         // Edit mode
         const companyData = {
-          company_name: company.company_name,
-          company_address1: company.company_address1,
-          company_address2: company.company_address2,
-          company_address3: company.company_address3,
-          company_phone: company.company_phone,
-          company_email: company.company_email
+          company_name: company.company_name || '',
+          company_address1: company.company_address1 || '',
+          company_address2: company.company_address2 || '',
+          company_address3: company.company_address3 || '',
+          company_phone: company.company_phone || '',
+          company_email: company.company_email || ''
         };
         setFormData(companyData);
         setOriginalData(companyData);
@@ -123,11 +123,11 @@ export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
       newErrors.company_address1 = 'Address line 1 must be less than 200 characters';
     }
 
-    if (formData.company_address2.length > 200) {
+    if (formData.company_address2 && formData.company_address2.length > 200) {
       newErrors.company_address2 = 'Address line 2 must be less than 200 characters';
     }
 
-    if (formData.company_address3.length > 200) {
+    if (formData.company_address3 && formData.company_address3.length > 200) {
       newErrors.company_address3 = 'Address line 3 must be less than 200 characters';
     }
 
@@ -158,7 +158,18 @@ export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
     setBackendErrors({}); // Clear any previous backend errors
 
     try {
-      await onSave(formData);
+      const submitData = { ...formData };
+      
+      // Remove empty optional fields to prevent backend validation errors 
+      // ("This field may not be blank" in Django)
+      if (!submitData.company_address2?.trim()) {
+        delete (submitData as any).company_address2;
+      }
+      if (!submitData.company_address3?.trim()) {
+        delete (submitData as any).company_address3;
+      }
+
+      await onSave(submitData);
       // Success toast is handled in CompanyManagement component
       onClose();
     } catch (error) {
@@ -347,4 +358,3 @@ export const CompanyFormModal: React.FC<CompanyFormModalProps> = ({
 };
 
 export default CompanyFormModal;
-
